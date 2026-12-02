@@ -52,11 +52,11 @@ export function registerCoreDiagramTools(controller = {}) {
 
   reg({
     name: 'switch_diagram_type',
-    description: 'Switch the active workspace to a specific diagram type ("bpmn" or "story-map") and initialize a new diagram if requested.',
+    description: 'Switch the active workspace to a specific diagram type ("bpmn", "story-map", or "flow-diagram") and initialize a new diagram if requested.',
     inputSchema: {
       type: 'object',
       properties: {
-        type: { type: 'string', enum: [ 'bpmn', 'story-map' ], description: 'Target diagram type' },
+        type: { type: 'string', enum: [ 'bpmn', 'story-map', 'flow-diagram' ], description: 'Target diagram type' },
         createNew: { type: 'boolean', description: 'Whether to initialize a fresh diagram (default true)' }
       },
       required: [ 'type' ]

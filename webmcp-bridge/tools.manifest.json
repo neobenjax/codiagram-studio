@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T06:34:14.634Z",
+  "generatedAt": "2026-12-02T06:39:23.420Z",
   "source": "app/all-tools.js",
   "tools": [
     {
@@ -26,7 +26,7 @@
     },
     {
       "name": "switch_diagram_type",
-      "description": "Switch the active workspace to a specific diagram type (\"bpmn\" or \"story-map\") and initialize a new diagram if requested.",
+      "description": "Switch the active workspace to a specific diagram type (\"bpmn\", \"story-map\", or \"flow-diagram\") and initialize a new diagram if requested.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -34,7 +34,8 @@
             "type": "string",
             "enum": [
               "bpmn",
-              "story-map"
+              "story-map",
+              "flow-diagram"
             ],
             "description": "Target diagram type"
           },
@@ -709,6 +710,192 @@
     {
       "name": "usm_import_json",
       "description": "Import a standardized User Story Map JSON string onto the canvas.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "json": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "json"
+        ]
+      }
+    },
+    {
+      "name": "flow_get_diagram",
+      "description": "Get the current Flow Diagram state (nodes and edges).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "flow_create_diagram",
+      "description": "Create a new Flow Diagram.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "flow_add_node",
+      "description": "Add a node to the Flow Diagram (terminator, process, decision, io, subprocess, database, document).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "terminator",
+              "process",
+              "decision",
+              "io",
+              "subprocess",
+              "database",
+              "document"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "emerald",
+              "amber",
+              "purple",
+              "rose",
+              "slate"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "label"
+        ]
+      }
+    },
+    {
+      "name": "flow_connect",
+      "description": "Connect two Flow Diagram nodes with a directional arrow.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fromId": {
+            "type": "string"
+          },
+          "toId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fromId",
+          "toId"
+        ]
+      }
+    },
+    {
+      "name": "flow_update_node",
+      "description": "Update a Flow Diagram node label, type, color, or coordinates.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "terminator",
+              "process",
+              "decision",
+              "io",
+              "subprocess",
+              "database",
+              "document"
+            ]
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "blue",
+              "emerald",
+              "amber",
+              "purple",
+              "rose",
+              "slate"
+            ]
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "flow_delete_element",
+      "description": "Delete a node or edge from the Flow Diagram.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "flow_auto_layout",
+      "description": "Auto-arrange the Flow Diagram into clean topological layers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "flow_export_json",
+      "description": "Export the Flow Diagram as standardized editable JSON (flow-diagram/1.0).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "flow_import_json",
+      "description": "Import a standardized Flow Diagram JSON string onto the canvas.",
       "inputSchema": {
         "type": "object",
         "properties": {

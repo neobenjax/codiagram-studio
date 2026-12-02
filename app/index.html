@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./dist/assets/bpmn-js.css" />
   <link rel="stylesheet" href="./dist/assets/bpmn-font/css/bpmn-embedded.css" />
   <link rel="stylesheet" href="./dist/assets/story-map.css" />
+  <link rel="stylesheet" href="./dist/assets/flow-diagram.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -49,6 +50,7 @@
     <!-- Isolated Canvases -->
     <div class="canvas" id="js-canvas"></div>
     <div class="canvas hidden" id="js-storymap-canvas"></div>
+    <div class="canvas hidden" id="js-flow-canvas"></div>
 
     <!-- Bottom-Left Toolbar -->
     <ul class="buttons">
@@ -100,9 +102,9 @@
           <div class="type-card-title">User Story Mapping</div>
           <div class="type-card-sub">3-level Agile map (Activities → Steps → Details), fixed level colors, frames &amp; release slices.</div>
         </button>
-        <button type="button" class="type-card type-card-disabled" data-diagram-type="flow-diagram" disabled title="Coming in next MVP">
-          <div class="type-card-title">Flow Diagram <span class="badge-soon">Next MVP</span></div>
-          <div class="type-card-sub">General flowcharts with process, decision, input/output nodes &amp; connectors.</div>
+        <button type="button" class="type-card" data-diagram-type="flow-diagram">
+          <div class="type-card-title">Flow Diagram</div>
+          <div class="type-card-sub">General flowcharts with Start/End, Process, Decision, I/O, Database &amp; connectors.</div>
         </button>
       </div>
     </div>
@@ -147,6 +149,7 @@
 
   <script src="./dist/bpmn-modeler.production.min.js"></script>
   <script src="./dist/story-map.production.min.js"></script>
+  <script src="./dist/flow-diagram.production.min.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
