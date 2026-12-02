@@ -9,7 +9,7 @@ npm ci
 npm run collect-translations
 
 # exit if no changes
-if [[ "x$(git status --porcelain docs/translations.json)" = "x" ]]; then echo "No changes; exiting" && exit 0; fi
+if [[ "x$(git status --porcelain docs/bpmn-js/translations.json)" = "x" ]]; then echo "No changes; exiting" && exit 0; fi
 
 if [[ "x$SKIP_COMMIT" = "x" ]]; then
 
@@ -19,7 +19,7 @@ if [[ "x$SKIP_COMMIT" = "x" ]]; then
   BRANCH="update-translations-$(date +%Y%m%d%H%M%S)"
   git switch -c $BRANCH
 
-  git add docs/translations.json
+  git add docs/bpmn-js/translations.json
   git commit -m "docs: update translations for $TAG"
   git push -q --set-upstream origin $BRANCH
   gh pr create --title "docs: update translations for $TAG" \

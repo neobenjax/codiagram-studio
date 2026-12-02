@@ -1,5 +1,5 @@
-blank_issues_enabled: false
+blank_issues_enabled: true
 contact_links:
-  - name: Ask a question
-    url: https://forum.bpmn.io
-    about: Head over to our community forum to ask questions and get answers.
+  - name: Codiagram Studio Discussions & Questions
+    url: https://github.com/neobenjax/codiagram-studio/issues
+    about: Open an issue or question for Codiagram Studio.
