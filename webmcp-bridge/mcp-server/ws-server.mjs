@@ -91,6 +91,7 @@ function tokensEqual(a, b) {
 
 export function createLocalWsBridgeServer({ port = 49271, expectedToken = null } = {}) {
   const clients = new Map();
+  const collabRooms = new Map();
   const pendingRequests = new Map();
   let activeToken = expectedToken;
 
@@ -102,9 +103,57 @@ export function createLocalWsBridgeServer({ port = 49271, expectedToken = null }
   server.on('upgrade', (req, socket) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const token = url.searchParams.get('token');
+    const sessionId = url.searchParams.get('session');
     const wsKey = req.headers['sec-websocket-key'];
 
-    if (!wsKey || !token || token.length < 16) {
+    if (!wsKey) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    // Collaboration tunnel room relay (?session=<id>)
+    if (sessionId && !token) {
+      const accept = crypto
+        .createHash('sha1')
+        .update(wsKey + WS_MAGIC)
+        .digest('base64');
+      socket.write([
+        'HTTP/1.1 101 Switching Protocols',
+        'Upgrade: websocket',
+        'Connection: Upgrade',
+        `Sec-WebSocket-Accept: ${accept}`,
+        '\r\n'
+      ].join('\r\n'));
+
+      if (!collabRooms.has(sessionId)) {
+        collabRooms.set(sessionId, new Set());
+      }
+      const room = collabRooms.get(sessionId);
+      room.add(socket);
+
+      let rx = Buffer.alloc(0);
+      socket.on('data', (chunk) => {
+        rx = Buffer.concat([ rx, chunk ]);
+        rx = decodeFrames(
+          rx,
+          (text) => {
+            const frame = encodeFrame(text);
+            for (const peer of room) {
+              if (peer !== socket && !peer.destroyed) {
+                try { peer.write(frame); } catch { /* ignore */ }
+              }
+            }
+          },
+          () => room.delete(socket)
+        );
+      });
+      socket.on('close', () => room.delete(socket));
+      socket.on('error', () => room.delete(socket));
+      return;
+    }
+
+    if (!token || token.length < 16) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;

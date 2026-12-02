@@ -25,7 +25,7 @@
     "test": "karma start test/config/karma.unit.js",
     "benchmark": "karma start test/config/karma.benchmark.js",
     "distro": "node tasks/build-distro.mjs",
-    "build:manifest": "node webmcp-bridge/build/extract-tools.mjs --entry app/bpmn-tools.js --export registerBpmnTools --out webmcp-bridge/tools.manifest.json",
+    "build:manifest": "node webmcp-bridge/build/extract-tools.mjs --entry app/all-tools.js --export registerAllTools --out webmcp-bridge/tools.manifest.json",
     "build:pages": "run-s distro && node tasks/build-pages.mjs",
     "mcp": "node webmcp-bridge/mcp-server/index.mjs --manifest webmcp-bridge/tools.manifest.json",
     "collect-translations": "cross-env COLLECT_TRANSLATIONS=1 npm test",
@@ -122,6 +122,7 @@
     "inherits-browser": "^0.1.0",
     "min-dash": "^5.1.0",
     "min-dom": "^5.3.0",
+    "peerjs": "^1.5.5",
     "tiny-svg": "^4.1.4"
   },
   "remarkConfig": {
