@@ -1,7 +1,53 @@
 {
-  "generatedAt": "2026-11-26T16:33:38.917Z",
-  "source": "app/bpmn-tools.js",
+  "generatedAt": "2026-12-02T06:34:14.634Z",
+  "source": "app/all-tools.js",
   "tools": [
+    {
+      "name": "list_diagram_types",
+      "description": "List all available diagram types supported by the application (e.g. bpmn, story-map) and which one is currently active.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "get_active_diagram_type",
+      "description": "Get the currently active diagram type and whether a diagram is open on canvas.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "switch_diagram_type",
+      "description": "Switch the active workspace to a specific diagram type (\"bpmn\" or \"story-map\") and initialize a new diagram if requested.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "bpmn",
+              "story-map"
+            ],
+            "description": "Target diagram type"
+          },
+          "createNew": {
+            "type": "boolean",
+            "description": "Whether to initialize a fresh diagram (default true)"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      }
+    },
     {
       "name": "bpmn_create_diagram",
       "description": "Create a new BPMN 2.0 diagram with a single StartEvent, replacing the current canvas.",
@@ -314,6 +360,364 @@
         },
         "required": [
           "nodes"
+        ]
+      }
+    },
+    {
+      "name": "usm_get_map",
+      "description": "Get the full User Story Map state (metadata, fixed levelColors, cards across Activities/Steps/Details, release slices, frames, labels, connectors).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "usm_create_map",
+      "description": "Create a new User Story Map with optional title, goal, scope, outcomes, and fixed horizontal levelColors.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "outcomes": {
+            "type": "string"
+          },
+          "levelColors": {
+            "type": "object",
+            "properties": {
+              "activity": {
+                "type": "string",
+                "enum": [
+                  "sky",
+                  "amber",
+                  "mint",
+                  "pink",
+                  "lavender",
+                  "peach",
+                  "teal"
+                ]
+              },
+              "step": {
+                "type": "string",
+                "enum": [
+                  "sky",
+                  "amber",
+                  "mint",
+                  "pink",
+                  "lavender",
+                  "peach",
+                  "teal"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "enum": [
+                  "sky",
+                  "amber",
+                  "mint",
+                  "pink",
+                  "lavender",
+                  "peach",
+                  "teal"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "usm_set_level_color",
+      "description": "Set the fixed horizontal color for all elements in a User Story Map hierarchy level (activity, step, or detail).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "activity",
+              "step",
+              "detail"
+            ]
+          },
+          "colorId": {
+            "type": "string",
+            "enum": [
+              "sky",
+              "amber",
+              "mint",
+              "pink",
+              "lavender",
+              "peach",
+              "teal"
+            ]
+          }
+        },
+        "required": [
+          "level",
+          "colorId"
+        ]
+      }
+    },
+    {
+      "name": "usm_add_activity",
+      "description": "Add a Level 1 Activity card to the User Story Map backbone.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Activity verb phrase, e.g. \"Deposit a Check\""
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "usm_add_step",
+      "description": "Add a Level 2 Step (Epic) card underneath an Activity.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Step verb phrase, e.g. \"Sign & photograph check\""
+          },
+          "parentId": {
+            "type": "string",
+            "description": "Parent Activity card ID"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "usm_add_detail",
+      "description": "Add a Level 3 Detail (User Story) card underneath a Step.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "User story or interaction detail"
+          },
+          "parentId": {
+            "type": "string",
+            "description": "Parent Step card ID"
+          },
+          "storyPoints": {
+            "type": "number"
+          },
+          "risky": {
+            "type": "boolean"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "usm_update_card",
+      "description": "Update text, storyPoints, risky flag, votes, or position of an existing User Story Map card.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "storyPoints": {
+            "type": "number"
+          },
+          "risky": {
+            "type": "boolean"
+          },
+          "votes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "usm_move_card",
+      "description": "Move a User Story Map card to new coordinates or re-parent it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "parentId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "name": "usm_delete_element",
+      "description": "Delete a card, release slice, frame, label, or connector from the User Story Map.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "usm_add_release_slice",
+      "description": "Add a horizontal release slice line (e.g. Release 1 — MVP) at a Y coordinate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "y": {
+            "type": "number"
+          },
+          "color": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ]
+      }
+    },
+    {
+      "name": "usm_add_frame",
+      "description": "Add a Miro-style frame container to group cards on the User Story Map.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "usm_add_connector",
+      "description": "Connect two User Story Map cards with a dependency/enhancement arrow.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fromId": {
+            "type": "string"
+          },
+          "toId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fromId",
+          "toId"
+        ]
+      }
+    },
+    {
+      "name": "usm_auto_layout",
+      "description": "Auto-arrange Activities, Steps, and Details into a clean User Story Map grid.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "usm_export_json",
+      "description": "Export the User Story Map as standardized editable JSON (user-story-map/1.0).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "usm_import_json",
+      "description": "Import a standardized User Story Map JSON string onto the canvas.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "json": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "json"
         ]
       }
     }

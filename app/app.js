@@ -1,27 +1,58 @@
 import { mountWebMcpBridge } from './webmcp-bridge/browser/index.js';
-import { registerBpmnTools } from './bpmn-tools.js';
+import { registerAllTools } from './all-tools.js';
 import { SAMPLE_DIAGRAM_XML } from './sample-diagram.js';
+import { exportDiagramAs } from './export-utils.js';
 
 const BpmnModeler = window.BpmnJS;
+const { StoryMapModeler, SAMPLE_STORY_MAP } = window.StoryMapJS;
 
 const container = document.getElementById('js-drop-zone');
-const canvasEl = document.getElementById('js-canvas');
+const bpmnCanvasEl = document.getElementById('js-canvas');
+const storyMapCanvasEl = document.getElementById('js-storymap-canvas');
 const fileInput = document.getElementById('js-file-input');
 const errorDetailsEl = document.getElementById('js-error-details');
 const warningsBanner = document.getElementById('js-warnings-banner');
 
 const downloadLink = document.getElementById('js-download-diagram');
-const downloadSvgLink = document.getElementById('js-download-svg');
-
 const shortcutsModal = document.getElementById('js-shortcuts-modal');
+const typeModal = document.getElementById('js-type-modal');
+const typeModalTitle = document.getElementById('js-type-modal-title');
+const typeModalDesc = document.getElementById('js-type-modal-desc');
+const exportModal = document.getElementById('js-export-modal');
 
-const modeler = new BpmnModeler({
-  container: canvasEl
+const bpmnModeler = new BpmnModeler({
+  container: bpmnCanvasEl
 });
 
-window.__bpmnModeler = modeler;
+const storyMapModeler = new StoryMapModeler({
+  container: storyMapCanvasEl
+});
 
+window.__bpmnModeler = bpmnModeler;
+window.__storyMapModeler = storyMapModeler;
+
+let activeType = 'bpmn';
+let pendingTypeAction = 'create'; // 'create' | 'open' | 'sample'
+let pendingOpenType = null;
 let lastWarnings = [];
+
+function getActiveModeler() {
+  return activeType === 'story-map' ? storyMapModeler : bpmnModeler;
+}
+
+function setActiveType(type) {
+  activeType = type;
+  if (type === 'story-map') {
+    bpmnCanvasEl.classList.add('hidden');
+    storyMapCanvasEl.classList.remove('hidden');
+    warningsBanner.classList.remove('visible');
+    downloadLink.download = 'story-map.storymap.json';
+  } else {
+    storyMapCanvasEl.classList.add('hidden');
+    bpmnCanvasEl.classList.remove('hidden');
+    downloadLink.download = 'diagram.bpmn';
+  }
+}
 
 function setDiagramActive() {
   container.classList.remove('with-error');
@@ -34,12 +65,13 @@ function setDiagramError(err) {
   errorDetailsEl.textContent = err?.message || String(err);
 }
 
-async function openDiagram(xml) {
+async function openBpmnDiagram(xml) {
   try {
-    const { warnings } = await modeler.importXML(xml);
+    setActiveType('bpmn');
+    const { warnings } = await bpmnModeler.importXML(xml);
     lastWarnings = warnings || [];
     setDiagramActive();
-    modeler.get('canvas').zoom('fit-viewport');
+    bpmnModeler.get('canvas').zoom('fit-viewport');
 
     if (lastWarnings.length > 0) {
       warningsBanner.classList.add('visible');
@@ -54,13 +86,28 @@ async function openDiagram(xml) {
   }
 }
 
-async function createNewDiagram() {
+async function openStoryMapDiagram(jsonOrObj) {
   try {
-    await modeler.createDiagram();
+    setActiveType('story-map');
+    await storyMapModeler.importJSON(jsonOrObj);
+    lastWarnings = [];
+    setDiagramActive();
+    storyMapModeler.get('canvas').zoom('fit-viewport');
+    await updateDownloadLinks();
+  } catch (err) {
+    console.error('Failed to import User Story Map:', err);
+    setDiagramError(err);
+  }
+}
+
+async function createNewDiagram(type = activeType) {
+  try {
+    setActiveType(type);
+    await getActiveModeler().createDiagram();
     lastWarnings = [];
     warningsBanner.classList.remove('visible');
     setDiagramActive();
-    modeler.get('canvas').zoom('fit-viewport');
+    getActiveModeler().get('canvas').zoom('fit-viewport');
     await updateDownloadLinks();
   } catch (err) {
     console.error('Failed to create diagram:', err);
@@ -68,15 +115,26 @@ async function createNewDiagram() {
   }
 }
 
+async function loadSampleDiagram(type = activeType) {
+  if (type === 'story-map') {
+    await openStoryMapDiagram(SAMPLE_STORY_MAP);
+  } else {
+    await openBpmnDiagram(SAMPLE_DIAGRAM_XML);
+  }
+}
+
 async function updateDownloadLinks() {
   if (!container.classList.contains('with-diagram')) return;
   try {
-    const { xml } = await modeler.saveXML({ format: true });
-    downloadLink.href = 'data:application/bpmn20-xml;charset=UTF-8,' + encodeURIComponent(xml);
-  } catch { /* ignore */ }
-  try {
-    const { svg } = await modeler.saveSVG();
-    downloadSvgLink.href = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+    if (activeType === 'story-map') {
+      const { json } = await storyMapModeler.saveJSON({ format: true });
+      downloadLink.href = 'data:application/json;charset=UTF-8,' + encodeURIComponent(json);
+      downloadLink.download = 'story-map.storymap.json';
+    } else {
+      const { xml } = await bpmnModeler.saveXML({ format: true });
+      downloadLink.href = 'data:application/bpmn20-xml;charset=UTF-8,' + encodeURIComponent(xml);
+      downloadLink.download = 'diagram.bpmn';
+    }
   } catch { /* ignore */ }
 }
 
@@ -88,21 +146,82 @@ function debounce(fn, ms) {
   };
 }
 
-modeler.on('commandStack.changed', debounce(() => {
+bpmnModeler.on('commandStack.changed', debounce(() => {
+  if (activeType === 'bpmn') updateDownloadLinks();
+}, 50));
+
+storyMapModeler.on('commandStack.changed', debounce(() => {
+  if (activeType === 'story-map') updateDownloadLinks();
+}, 50));
+
+downloadLink.addEventListener('mousedown', () => {
   updateDownloadLinks();
-}, 350));
+});
+
+// Type Picker Modal
+function openTypeModal(action) {
+  pendingTypeAction = action;
+  if (action === 'create') {
+    typeModalTitle.textContent = 'Create a New Diagram';
+    typeModalDesc.textContent = 'Choose the type of diagram you want to create:';
+  } else if (action === 'open') {
+    typeModalTitle.textContent = 'Open Diagram from File';
+    typeModalDesc.textContent = 'Select the diagram type you are opening:';
+  } else if (action === 'sample') {
+    typeModalTitle.textContent = 'Load Sample Diagram';
+    typeModalDesc.textContent = 'Choose which sample diagram to load:';
+  }
+  typeModal.classList.add('open');
+}
+
+function closeTypeModal() {
+  typeModal.classList.remove('open');
+}
+
+typeModal.addEventListener('click', (e) => {
+  if (e.target === typeModal) closeTypeModal();
+  const card = e.target.closest('[data-diagram-type]');
+  if (!card || card.disabled) return;
+  const chosenType = card.dataset.diagramType;
+  closeTypeModal();
+
+  if (pendingTypeAction === 'create') {
+    createNewDiagram(chosenType);
+  } else if (pendingTypeAction === 'sample') {
+    loadSampleDiagram(chosenType);
+  } else if (pendingTypeAction === 'open') {
+    pendingOpenType = chosenType;
+    fileInput.accept = chosenType === 'story-map' ? '.json,.storymap.json' : '.bpmn,.xml';
+    fileInput.click();
+  }
+});
+
+document.getElementById('js-type-modal-close').addEventListener('click', closeTypeModal);
 
 // File open & drag-and-drop
-function openFile(file) {
+function openFile(file, forcedType = null) {
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = (e) => openDiagram(e.target.result);
+  reader.onload = (e) => {
+    const content = e.target.result;
+    const isJson = forcedType === 'story-map' ||
+      file.name.endsWith('.json') ||
+      String(content).trim().startsWith('{');
+    if (isJson) {
+      openStoryMapDiagram(content);
+    } else {
+      openBpmnDiagram(content);
+    }
+  };
   reader.readAsText(file);
 }
 
 fileInput.addEventListener('change', (e) => {
-  openFile(e.target.files[0]);
+  const file = e.target.files[0];
+  const typeHint = pendingOpenType;
+  pendingOpenType = null;
   fileInput.value = '';
+  openFile(file, typeHint);
 });
 
 container.addEventListener('dragover', (e) => {
@@ -122,19 +241,45 @@ container.addEventListener('drop', (e) => {
   if (file) openFile(file);
 });
 
+// Export As Modal
+document.getElementById('js-btn-export').addEventListener('click', () => {
+  exportModal.classList.add('open');
+});
+document.getElementById('js-export-close').addEventListener('click', () => {
+  exportModal.classList.remove('open');
+});
+exportModal.addEventListener('click', async (e) => {
+  if (e.target === exportModal) {
+    exportModal.classList.remove('open');
+    return;
+  }
+  const btn = e.target.closest('[data-export-format]');
+  if (!btn) return;
+  const format = btn.dataset.exportFormat;
+  exportModal.classList.remove('open');
+  try {
+    const { svg } = await getActiveModeler().saveSVG();
+    const baseName = activeType === 'story-map' ? 'user-story-map' : 'bpmn-diagram';
+    await exportDiagramAs(svg, format, baseName);
+  } catch (err) {
+    console.error('Export failed:', err);
+    alert('Export failed: ' + (err?.message || err));
+  }
+});
+
 // Intro & toolbar buttons
-document.getElementById('js-create-diagram').addEventListener('click', createNewDiagram);
-document.getElementById('js-error-create').addEventListener('click', createNewDiagram);
-document.getElementById('js-btn-new').addEventListener('click', createNewDiagram);
-document.getElementById('js-sample-diagram').addEventListener('click', () => openDiagram(SAMPLE_DIAGRAM_XML));
+document.getElementById('js-create-diagram').addEventListener('click', () => openTypeModal('create'));
+document.getElementById('js-error-create').addEventListener('click', () => openTypeModal('create'));
+document.getElementById('js-btn-new').addEventListener('click', () => openTypeModal('create'));
+document.getElementById('js-sample-diagram').addEventListener('click', () => openTypeModal('sample'));
 
-document.getElementById('js-open-diagram').addEventListener('click', () => fileInput.click());
-document.getElementById('js-error-open').addEventListener('click', () => fileInput.click());
-document.getElementById('js-btn-open').addEventListener('click', () => fileInput.click());
+document.getElementById('js-open-diagram').addEventListener('click', () => openTypeModal('open'));
+document.getElementById('js-error-open').addEventListener('click', () => openTypeModal('open'));
+document.getElementById('js-btn-open').addEventListener('click', () => openTypeModal('open'));
 
-document.getElementById('js-btn-undo').addEventListener('click', () => modeler.get('commandStack').undo());
-document.getElementById('js-btn-redo').addEventListener('click', () => modeler.get('commandStack').redo());
-document.getElementById('js-btn-fit').addEventListener('click', () => modeler.get('canvas').zoom('fit-viewport'));
+document.getElementById('js-btn-undo').addEventListener('click', () => getActiveModeler().get('commandStack').undo());
+document.getElementById('js-btn-redo').addEventListener('click', () => getActiveModeler().get('commandStack').redo());
+document.getElementById('js-btn-fit').addEventListener('click', () => getActiveModeler().get('canvas').zoom('fit-viewport'));
 
 document.getElementById('js-btn-shortcuts').addEventListener('click', () => shortcutsModal.classList.add('open'));
 document.getElementById('js-shortcuts-close').addEventListener('click', () => shortcutsModal.classList.remove('open'));
@@ -153,7 +298,7 @@ document.getElementById('js-warnings-close').addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
     e.preventDefault();
-    fileInput.click();
+    openTypeModal('open');
   } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
     if (container.classList.contains('with-diagram')) {
@@ -162,12 +307,48 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Mount generic WebMCP Bridge & register BPMN tools
+// Mount generic WebMCP Bridge & register Core + BPMN + StoryMap tools
 mountWebMcpBridge();
 
-registerBpmnTools(modeler, {
-  onDiagramReady: () => {
+const diagramController = {
+  getActiveType: () => activeType,
+  isDiagramActive: () => container.classList.contains('with-diagram'),
+  getAvailableTypes: () => [
+    { id: 'bpmn', label: 'BPMN Diagram', enabled: true, toolPrefix: 'bpmn / get_diagram_state / add_element' },
+    { id: 'story-map', label: 'User Story Mapping', enabled: true, toolPrefix: 'usm_*' },
+    { id: 'flow-diagram', label: 'Flow Diagram', enabled: false, note: 'Coming in next MVP' }
+  ],
+  switchType: async (type, { createNew = true } = {}) => {
+    if (type !== 'bpmn' && type !== 'story-map') {
+      throw new Error(`Unsupported diagram type: ${type}`);
+    }
+    if (createNew) {
+      await createNewDiagram(type);
+    } else {
+      setActiveType(type);
+      setDiagramActive();
+    }
+  }
+};
+
+registerAllTools({
+  bpmnModeler,
+  getStoryMapModeler: () => storyMapModeler,
+  controller: diagramController,
+  onBpmnReady: () => {
+    setActiveType('bpmn');
     setDiagramActive();
     updateDownloadLinks();
+  },
+  onStoryMapReady: () => {
+    setActiveType('story-map');
+    setDiagramActive();
+    updateDownloadLinks();
+  },
+  ensureStoryMapActive: async () => {
+    if (activeType !== 'story-map') {
+      setActiveType('story-map');
+      setDiagramActive();
+    }
   }
 });
