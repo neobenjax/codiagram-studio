@@ -1,7 +1,9 @@
 import { mountWebMcpBridge } from './webmcp-bridge/browser/index.js';
+import { onToolExecuted } from './webmcp-bridge/browser/webmcp-polyfill.js';
 import { registerAllTools } from './all-tools.js';
 import { SAMPLE_DIAGRAM_XML } from './sample-diagram.js';
 import { exportDiagramAs } from './export-utils.js';
+import { CollaborationManager } from './collaboration.js';
 
 const BpmnModeler = window.BpmnJS;
 const { StoryMapModeler, SAMPLE_STORY_MAP } = window.StoryMapJS;
@@ -354,8 +356,167 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Mount generic WebMCP Bridge & register Core + BPMN + StoryMap + FlowDiagram tools
+// Mount generic WebMCP Bridge & Collaboration Tunnel
 mountWebMcpBridge();
+
+async function serializeActiveDiagram() {
+  if (!container.classList.contains('with-diagram')) return null;
+  if (activeType === 'story-map') {
+    const { json } = await storyMapModeler.saveJSON({ format: true });
+    return { diagramType: 'story-map', payload: json };
+  }
+  if (activeType === 'flow-diagram') {
+    const { json } = await flowModeler.saveJSON({ format: true });
+    return { diagramType: 'flow-diagram', payload: json };
+  }
+  const { xml } = await bpmnModeler.saveXML({ format: true });
+  return { diagramType: 'bpmn', payload: xml };
+}
+
+async function applyRemoteDiagram(diagramType, payload) {
+  if (diagramType === 'story-map') {
+    await openStoryMapDiagram(payload);
+  } else if (diagramType === 'flow-diagram') {
+    await openFlowDiagram(payload);
+  } else {
+    await openBpmnDiagram(payload);
+  }
+}
+
+const collabModal = document.getElementById('js-collab-modal');
+const historyModal = document.getElementById('js-history-modal');
+const collabBadge = document.getElementById('js-collab-badge');
+const collabNameInput = document.getElementById('js-collab-name');
+const collabSessionInput = document.getElementById('js-collab-session');
+const collabWsInput = document.getElementById('js-collab-ws');
+const collabJoinBtn = document.getElementById('js-collab-join');
+const collabLeaveBtn = document.getElementById('js-collab-leave');
+const collabShareBox = document.getElementById('js-collab-share-box');
+const collabShareUrl = document.getElementById('js-collab-share-url');
+const collabPeersList = document.getElementById('js-collab-peers');
+const collabPeerCount = document.getElementById('js-collab-peer-count');
+const historyList = document.getElementById('js-history-list');
+
+const collabManager = new CollaborationManager({
+  getActiveType: () => activeType,
+  serializeActive: serializeActiveDiagram,
+  applyRemoteState: applyRemoteDiagram,
+  onStatusChange: ({ sessionId, peers, versions, shareUrl }) => {
+    if (sessionId) {
+      collabBadge.textContent = `${peers.length} Live`;
+      collabBadge.classList.add('live');
+      collabSessionInput.value = sessionId;
+      collabShareUrl.textContent = shareUrl;
+      collabShareBox.classList.remove('hidden');
+      collabLeaveBtn.classList.remove('hidden');
+    } else {
+      collabBadge.textContent = 'Off';
+      collabBadge.classList.remove('live');
+      collabShareBox.classList.add('hidden');
+      collabLeaveBtn.classList.add('hidden');
+    }
+
+    collabPeerCount.textContent = String(peers.length);
+    collabPeersList.innerHTML = peers.map((p) => `
+      <li class="collab-peer">
+        <span>${p.name}${p.isSelf ? ' (You)' : ''}</span>
+        <span class="peer-tag ${p.kind === 'agent' ? 'agent' : ''}">${p.kind === 'agent' ? 'AI AGENT' : 'HUMAN'}</span>
+      </li>
+    `).join('');
+
+    if (versions.length === 0) {
+      historyList.innerHTML = '<li class="history-empty">No changes recorded yet.</li>';
+    } else {
+      historyList.innerHTML = [ ...versions ].reverse().map((v) => `
+        <li class="history-item">
+          <div class="history-meta">
+            <span class="history-title">v${v.number} · ${v.summary}</span>
+            <span class="history-sub">${v.author} (${v.authorType === 'agent' ? 'AI Agent' : 'Human'}) · ${v.diagramType} · ${new Date(v.timestamp).toLocaleTimeString()}</span>
+          </div>
+          <button type="button" class="btn btn-sm" data-restore-version="${v.id}">Restore</button>
+        </li>
+      `).join('');
+    }
+  }
+});
+
+window.__collabManager = collabManager;
+collabNameInput.value = collabManager.getPeerName();
+
+// Track human edits across all 3 modelers
+const trackHumanEdit = debounce((label) => {
+  collabManager.recordLocalChange({ summary: label, authorType: 'human' });
+}, 120);
+
+bpmnModeler.on('commandStack.changed', () => {
+  if (activeType === 'bpmn') trackHumanEdit('BPMN edit');
+});
+storyMapModeler.on('commandStack.changed', (ev) => {
+  if (activeType === 'story-map') trackHumanEdit(ev?.label || 'Story Map edit');
+});
+flowModeler.on('commandStack.changed', (ev) => {
+  if (activeType === 'flow-diagram') trackHumanEdit(ev?.label || 'Flow Diagram edit');
+});
+
+// Track AI Agent tool executions & register agent presence
+onToolExecuted((ev) => {
+  collabManager.registerAgentPresence(true);
+  if (ev.ok && !ev.name.startsWith('collab_') && !ev.name.startsWith('list_') && !ev.name.startsWith('get_')) {
+    setTimeout(() => {
+      collabManager.recordLocalChange({
+        summary: `Agent: ${ev.name}`,
+        authorType: 'agent'
+      });
+    }, 60);
+  }
+});
+
+// Collaborate & History Modal Listeners
+document.getElementById('js-btn-collab').addEventListener('click', () => collabModal.classList.add('open'));
+document.getElementById('js-collab-close').addEventListener('click', () => collabModal.classList.remove('open'));
+collabModal.addEventListener('click', (e) => {
+  if (e.target === collabModal) collabModal.classList.remove('open');
+});
+
+collabNameInput.addEventListener('change', () => {
+  collabManager.setPeerName(collabNameInput.value);
+});
+
+collabJoinBtn.addEventListener('click', () => {
+  collabManager.setPeerName(collabNameInput.value);
+  const wsUrl = collabWsInput.value.trim() || null;
+  collabManager.startSession(collabSessionInput.value.trim() || null, wsUrl);
+});
+
+collabLeaveBtn.addEventListener('click', () => {
+  collabManager.leaveSession();
+});
+
+document.getElementById('js-collab-copy').addEventListener('click', () => {
+  navigator.clipboard?.writeText(collabManager.getShareUrl());
+});
+
+document.getElementById('js-btn-history').addEventListener('click', () => historyModal.classList.add('open'));
+document.getElementById('js-history-close').addEventListener('click', () => historyModal.classList.remove('open'));
+historyModal.addEventListener('click', async (e) => {
+  if (e.target === historyModal) {
+    historyModal.classList.remove('open');
+    return;
+  }
+  const btn = e.target.closest('[data-restore-version]');
+  if (!btn) return;
+  await collabManager.restoreVersion(btn.dataset.restoreVersion);
+  historyModal.classList.remove('open');
+});
+
+// Auto-join session from URL (?session=...)
+const initialUrl = new URL(window.location.href);
+const urlSession = initialUrl.searchParams.get('session');
+const urlCollabWs = initialUrl.searchParams.get('collabWs');
+if (urlSession) {
+  if (urlCollabWs) collabWsInput.value = urlCollabWs;
+  collabManager.startSession(urlSession, urlCollabWs);
+}
 
 const diagramController = {
   getActiveType: () => activeType,
@@ -382,6 +543,7 @@ registerAllTools({
   bpmnModeler,
   getStoryMapModeler: () => storyMapModeler,
   getFlowModeler: () => flowModeler,
+  getCollabManager: () => collabManager,
   controller: diagramController,
   onBpmnReady: () => {
     setActiveType('bpmn');

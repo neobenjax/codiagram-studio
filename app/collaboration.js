@@ -1,0 +1,300 @@
+/**
+ * Collaboration Tunnel & Google Docs-style Version History Manager.
+ * Supports:
+ *  - Session ID sharing (?session=<id>) across tabs/windows (BroadcastChannel)
+ *    and optional remote WebSocket relay (?collabWs=ws://...)
+ *  - Co-editing between multiple humans and a connected WebMCP AI Agent
+ *  - Full Change Tracking / Version History with one-click Restore
+ */
+
+function uid(prefix = 'v') {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function generateSessionId() {
+  return 'sess-' + Math.random().toString(36).slice(2, 8);
+}
+
+export class CollaborationManager {
+  constructor({ getActiveType, serializeActive, applyRemoteState, onStatusChange }) {
+    this._getActiveType = getActiveType;
+    this._serializeActive = serializeActive;
+    this._applyRemoteState = applyRemoteState;
+    this._onStatusChange = onStatusChange || (() => {});
+
+    this._peerId = uid('peer');
+    this._peerName = 'User-' + this._peerId.slice(-4).toUpperCase();
+    this._sessionId = null;
+    this._channel = null;
+    this._ws = null;
+    this._peers = new Map();
+    this._versions = [];
+    this._suppressBroadcast = false;
+    this._lastSerialized = null;
+  }
+
+  getSessionId() {
+    return this._sessionId;
+  }
+
+  getPeerName() {
+    return this._peerName;
+  }
+
+  setPeerName(name) {
+    if (name && name.trim()) {
+      this._peerName = name.trim();
+      this._broadcast({ type: 'presence', peer: this._selfPeer() });
+      this._notify();
+    }
+  }
+
+  getPeers() {
+    return [ this._selfPeer(), ...Array.from(this._peers.values()) ];
+  }
+
+  getVersions() {
+    return [ ...this._versions ];
+  }
+
+  getShareUrl() {
+    if (typeof window === 'undefined') return '';
+    const url = new URL(window.location.href);
+    if (this._sessionId) {
+      url.searchParams.set('session', this._sessionId);
+    }
+    return url.toString();
+  }
+
+  _selfPeer() {
+    return {
+      id: this._peerId,
+      name: this._peerName,
+      kind: 'human',
+      isSelf: true
+    };
+  }
+
+  startSession(sessionId = null, wsRelayUrl = null) {
+    this.leaveSession();
+    this._sessionId = (sessionId && sessionId.trim()) || generateSessionId();
+
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('session', this._sessionId);
+      window.history.replaceState({}, '', url.toString());
+    }
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      this._channel = new BroadcastChannel(`diagram-collab:${this._sessionId}`);
+      this._channel.onmessage = (ev) => this._handleMessage(ev.data);
+    }
+
+    if (wsRelayUrl) {
+      this._connectWsRelay(wsRelayUrl);
+    }
+
+    this._broadcast({ type: 'hello', peer: this._selfPeer() });
+    this._notify();
+    return this._sessionId;
+  }
+
+  leaveSession() {
+    if (this._channel) {
+      this._broadcast({ type: 'bye', peerId: this._peerId });
+      this._channel.close();
+      this._channel = null;
+    }
+    if (this._ws) {
+      this._ws.close();
+      this._ws = null;
+    }
+    this._peers.clear();
+    this._sessionId = null;
+    this._notify();
+  }
+
+  _connectWsRelay(wsRelayUrl) {
+    try {
+      const sep = wsRelayUrl.includes('?') ? '&' : '?';
+      this._ws = new WebSocket(`${wsRelayUrl}${sep}session=${encodeURIComponent(this._sessionId)}`);
+      this._ws.onopen = () => {
+        this._broadcast({ type: 'hello', peer: this._selfPeer() });
+      };
+      this._ws.onmessage = (ev) => {
+        try {
+          this._handleMessage(JSON.parse(ev.data));
+        } catch { /* ignore */ }
+      };
+    } catch (err) {
+      console.warn('[Collab] WS relay connection failed:', err);
+    }
+  }
+
+  _broadcast(msg) {
+    const packet = { ...msg, senderId: this._peerId, sessionId: this._sessionId };
+    if (this._channel) {
+      try {
+        this._channel.postMessage(packet);
+      } catch { /* ignore */ }
+    }
+    if (this._ws && this._ws.readyState === WebSocket.OPEN) {
+      try {
+        this._ws.send(JSON.stringify(packet));
+      } catch { /* ignore */ }
+    }
+  }
+
+  async _handleMessage(msg) {
+    if (!msg || msg.senderId === this._peerId || msg.sessionId !== this._sessionId) return;
+
+    if (msg.type === 'hello') {
+      if (msg.peer) this._peers.set(msg.peer.id, msg.peer);
+
+      // Send current diagram + version history (or presence if no diagram yet) to the newly joined peer
+      const current = await this._serializeActive();
+      this._broadcast({
+        type: 'welcome-state',
+        targetId: msg.senderId,
+        peer: this._selfPeer(),
+        diagramType: current?.diagramType || null,
+        payload: current?.payload || null,
+        versions: this._versions
+      });
+      this._notify();
+      return;
+    }
+
+    if (msg.type === 'presence') {
+      if (msg.peer) this._peers.set(msg.peer.id, msg.peer);
+      this._notify();
+      return;
+    }
+
+    if (msg.type === 'bye') {
+      this._peers.delete(msg.peerId);
+      this._notify();
+      return;
+    }
+
+    if (msg.type === 'welcome-state') {
+      if (msg.targetId && msg.targetId !== this._peerId) return;
+      if (msg.peer) this._peers.set(msg.peer.id, msg.peer);
+      if (Array.isArray(msg.versions) && msg.versions.length > this._versions.length) {
+        this._versions = msg.versions;
+      }
+      if (msg.payload) {
+        await this._applyWithoutEcho(msg.diagramType, msg.payload);
+      }
+      this._notify();
+      return;
+    }
+
+    if (msg.type === 'state-sync') {
+      if (msg.version) {
+        this._versions.push(msg.version);
+      }
+      await this._applyWithoutEcho(msg.diagramType, msg.payload);
+      this._notify();
+    }
+  }
+
+  async _applyWithoutEcho(diagramType, payload) {
+    this._suppressBroadcast = true;
+    try {
+      this._lastSerialized = `${diagramType}:${payload}`;
+      await this._applyRemoteState(diagramType, payload);
+    } finally {
+      this._suppressBroadcast = false;
+    }
+  }
+
+  async recordLocalChange({ summary = 'Diagram updated', author = null, authorType = 'human' } = {}) {
+    if (this._suppressBroadcast) return null;
+    const current = await this._serializeActive();
+    if (!current || !current.payload) return null;
+
+    const fingerprint = `${current.diagramType}:${current.payload}`;
+    if (fingerprint === this._lastSerialized) return null;
+    this._lastSerialized = fingerprint;
+
+    const version = {
+      id: uid('ver'),
+      number: this._versions.length + 1,
+      timestamp: new Date().toISOString(),
+      author: author || (authorType === 'agent' ? 'AI Agent (WebMCP)' : this._peerName),
+      authorType,
+      diagramType: current.diagramType,
+      summary,
+      payload: current.payload
+    };
+
+    this._versions.push(version);
+    if (this._versions.length > 100) {
+      this._versions.shift();
+    }
+
+    if (this._sessionId) {
+      this._broadcast({
+        type: 'state-sync',
+        diagramType: current.diagramType,
+        payload: current.payload,
+        version
+      });
+    }
+
+    this._notify();
+    return version;
+  }
+
+  async restoreVersion(versionId) {
+    const target = this._versions.find((v) => v.id === versionId);
+    if (!target) {
+      throw new Error(`Version "${versionId}" not found`);
+    }
+
+    await this._applyWithoutEcho(target.diagramType, target.payload);
+
+    const restoredEntry = {
+      id: uid('ver'),
+      number: this._versions.length + 1,
+      timestamp: new Date().toISOString(),
+      author: this._peerName,
+      authorType: 'human',
+      diagramType: target.diagramType,
+      summary: `Restored v${target.number} (${target.summary})`,
+      payload: target.payload
+    };
+    this._versions.push(restoredEntry);
+
+    if (this._sessionId) {
+      this._broadcast({
+        type: 'state-sync',
+        diagramType: target.diagramType,
+        payload: target.payload,
+        version: restoredEntry
+      });
+    }
+
+    this._notify();
+    return restoredEntry;
+  }
+
+  registerAgentPresence(connected) {
+    if (connected) {
+      this._peers.set('agent-webmcp', { id: 'agent-webmcp', name: 'AI Agent (WebMCP)', kind: 'agent' });
+    } else {
+      this._peers.delete('agent-webmcp');
+    }
+    this._notify();
+  }
+
+  _notify() {
+    this._onStatusChange({
+      sessionId: this._sessionId,
+      peers: this.getPeers(),
+      versions: this.getVersions(),
+      shareUrl: this.getShareUrl()
+    });
+  }
+}

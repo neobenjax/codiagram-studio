@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T06:39:23.420Z",
+  "generatedAt": "2026-12-02T06:42:40.461Z",
   "source": "app/all-tools.js",
   "tools": [
     {
@@ -905,6 +905,56 @@
         },
         "required": [
           "json"
+        ]
+      }
+    },
+    {
+      "name": "collab_get_session",
+      "description": "Get the current collaboration session ID, shareable URL, connected team members, and version count.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "collab_start_session",
+      "description": "Start or join a collaboration session by ID so team members and agents can co-edit in real time.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "description": "Optional session ID to join (auto-generated if omitted)"
+          }
+        }
+      }
+    },
+    {
+      "name": "collab_list_history",
+      "description": "List tracked change history / versions (author, timestamp, diagram type, summary) similar to Google Docs Version History.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "collab_restore_version",
+      "description": "Restore the diagram to a previous tracked version by its versionId and sync to all collaborators.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "versionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "versionId"
         ]
       }
     }
