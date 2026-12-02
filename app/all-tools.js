@@ -1,18 +1,26 @@
 import { registerBpmnTools } from './bpmn-tools.js';
 import { registerCoreDiagramTools, registerStoryMapTools } from './story-map-tools.js';
+import { registerFlowDiagramTools } from './flow-diagram-tools.js';
 
 export function registerAllTools({
   bpmnModeler = {},
   getStoryMapModeler = () => ({}),
+  getFlowModeler = () => ({}),
   controller = {},
   onBpmnReady,
   onStoryMapReady,
-  ensureStoryMapActive
+  onFlowReady,
+  ensureStoryMapActive,
+  ensureFlowActive
 } = {}) {
   registerCoreDiagramTools(controller);
   registerBpmnTools(bpmnModeler, { onDiagramReady: onBpmnReady });
   registerStoryMapTools(getStoryMapModeler, {
     onDiagramReady: onStoryMapReady,
     ensureStoryMapActive
+  });
+  registerFlowDiagramTools(getFlowModeler, {
+    onDiagramReady: onFlowReady,
+    ensureFlowActive
   });
 }

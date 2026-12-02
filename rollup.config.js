@@ -34,6 +34,12 @@ const distros = [
     output: 'story-map',
     name: 'StoryMapJS',
     exports: 'named'
+  },
+  {
+    input: 'flow-diagram/index',
+    output: 'flow-diagram',
+    name: 'FlowDiagramJS',
+    exports: 'named'
   }
 ];
 

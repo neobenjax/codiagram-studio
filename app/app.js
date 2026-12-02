@@ -5,10 +5,12 @@ import { exportDiagramAs } from './export-utils.js';
 
 const BpmnModeler = window.BpmnJS;
 const { StoryMapModeler, SAMPLE_STORY_MAP } = window.StoryMapJS;
+const { FlowDiagramModeler, SAMPLE_FLOW_DIAGRAM } = window.FlowDiagramJS;
 
 const container = document.getElementById('js-drop-zone');
 const bpmnCanvasEl = document.getElementById('js-canvas');
 const storyMapCanvasEl = document.getElementById('js-storymap-canvas');
+const flowCanvasEl = document.getElementById('js-flow-canvas');
 const fileInput = document.getElementById('js-file-input');
 const errorDetailsEl = document.getElementById('js-error-details');
 const warningsBanner = document.getElementById('js-warnings-banner');
@@ -28,8 +30,13 @@ const storyMapModeler = new StoryMapModeler({
   container: storyMapCanvasEl
 });
 
+const flowModeler = new FlowDiagramModeler({
+  container: flowCanvasEl
+});
+
 window.__bpmnModeler = bpmnModeler;
 window.__storyMapModeler = storyMapModeler;
+window.__flowModeler = flowModeler;
 
 let activeType = 'bpmn';
 let pendingTypeAction = 'create'; // 'create' | 'open' | 'sample'
@@ -37,19 +44,23 @@ let pendingOpenType = null;
 let lastWarnings = [];
 
 function getActiveModeler() {
-  return activeType === 'story-map' ? storyMapModeler : bpmnModeler;
+  if (activeType === 'story-map') return storyMapModeler;
+  if (activeType === 'flow-diagram') return flowModeler;
+  return bpmnModeler;
 }
 
 function setActiveType(type) {
   activeType = type;
+  bpmnCanvasEl.classList.toggle('hidden', type !== 'bpmn');
+  storyMapCanvasEl.classList.toggle('hidden', type !== 'story-map');
+  flowCanvasEl.classList.toggle('hidden', type !== 'flow-diagram');
+  if (type !== 'bpmn') warningsBanner.classList.remove('visible');
+
   if (type === 'story-map') {
-    bpmnCanvasEl.classList.add('hidden');
-    storyMapCanvasEl.classList.remove('hidden');
-    warningsBanner.classList.remove('visible');
     downloadLink.download = 'story-map.storymap.json';
+  } else if (type === 'flow-diagram') {
+    downloadLink.download = 'flow-diagram.flow.json';
   } else {
-    storyMapCanvasEl.classList.add('hidden');
-    bpmnCanvasEl.classList.remove('hidden');
     downloadLink.download = 'diagram.bpmn';
   }
 }
@@ -100,6 +111,20 @@ async function openStoryMapDiagram(jsonOrObj) {
   }
 }
 
+async function openFlowDiagram(jsonOrObj) {
+  try {
+    setActiveType('flow-diagram');
+    await flowModeler.importJSON(jsonOrObj);
+    lastWarnings = [];
+    setDiagramActive();
+    flowModeler.get('canvas').zoom('fit-viewport');
+    await updateDownloadLinks();
+  } catch (err) {
+    console.error('Failed to import Flow Diagram:', err);
+    setDiagramError(err);
+  }
+}
+
 async function createNewDiagram(type = activeType) {
   try {
     setActiveType(type);
@@ -118,6 +143,8 @@ async function createNewDiagram(type = activeType) {
 async function loadSampleDiagram(type = activeType) {
   if (type === 'story-map') {
     await openStoryMapDiagram(SAMPLE_STORY_MAP);
+  } else if (type === 'flow-diagram') {
+    await openFlowDiagram(SAMPLE_FLOW_DIAGRAM);
   } else {
     await openBpmnDiagram(SAMPLE_DIAGRAM_XML);
   }
@@ -130,6 +157,10 @@ async function updateDownloadLinks() {
       const { json } = await storyMapModeler.saveJSON({ format: true });
       downloadLink.href = 'data:application/json;charset=UTF-8,' + encodeURIComponent(json);
       downloadLink.download = 'story-map.storymap.json';
+    } else if (activeType === 'flow-diagram') {
+      const { json } = await flowModeler.saveJSON({ format: true });
+      downloadLink.href = 'data:application/json;charset=UTF-8,' + encodeURIComponent(json);
+      downloadLink.download = 'flow-diagram.flow.json';
     } else {
       const { xml } = await bpmnModeler.saveXML({ format: true });
       downloadLink.href = 'data:application/bpmn20-xml;charset=UTF-8,' + encodeURIComponent(xml);
@@ -152,6 +183,10 @@ bpmnModeler.on('commandStack.changed', debounce(() => {
 
 storyMapModeler.on('commandStack.changed', debounce(() => {
   if (activeType === 'story-map') updateDownloadLinks();
+}, 50));
+
+flowModeler.on('commandStack.changed', debounce(() => {
+  if (activeType === 'flow-diagram') updateDownloadLinks();
 }, 50));
 
 downloadLink.addEventListener('mousedown', () => {
@@ -191,7 +226,7 @@ typeModal.addEventListener('click', (e) => {
     loadSampleDiagram(chosenType);
   } else if (pendingTypeAction === 'open') {
     pendingOpenType = chosenType;
-    fileInput.accept = chosenType === 'story-map' ? '.json,.storymap.json' : '.bpmn,.xml';
+    fileInput.accept = chosenType === 'bpmn' ? '.bpmn,.xml' : '.json,.storymap.json,.flow.json';
     fileInput.click();
   }
 });
@@ -204,11 +239,19 @@ function openFile(file, forcedType = null) {
   const reader = new FileReader();
   reader.onload = (e) => {
     const content = e.target.result;
-    const isJson = forcedType === 'story-map' ||
-      file.name.endsWith('.json') ||
-      String(content).trim().startsWith('{');
-    if (isJson) {
+    const trimmed = String(content).trim();
+    if (forcedType === 'flow-diagram' || file.name.endsWith('.flow.json')) {
+      openFlowDiagram(content);
+    } else if (forcedType === 'story-map' || file.name.endsWith('.storymap.json')) {
       openStoryMapDiagram(content);
+    } else if (file.name.endsWith('.json') || trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (parsed?.schema === 'flow-diagram/1.0') openFlowDiagram(parsed);
+        else openStoryMapDiagram(parsed);
+      } catch (err) {
+        setDiagramError(err);
+      }
     } else {
       openBpmnDiagram(content);
     }
@@ -259,7 +302,11 @@ exportModal.addEventListener('click', async (e) => {
   exportModal.classList.remove('open');
   try {
     const { svg } = await getActiveModeler().saveSVG();
-    const baseName = activeType === 'story-map' ? 'user-story-map' : 'bpmn-diagram';
+    const baseName = activeType === 'story-map'
+      ? 'user-story-map'
+      : activeType === 'flow-diagram'
+        ? 'flow-diagram'
+        : 'bpmn-diagram';
     await exportDiagramAs(svg, format, baseName);
   } catch (err) {
     console.error('Export failed:', err);
@@ -307,19 +354,19 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Mount generic WebMCP Bridge & register Core + BPMN + StoryMap tools
+// Mount generic WebMCP Bridge & register Core + BPMN + StoryMap + FlowDiagram tools
 mountWebMcpBridge();
 
 const diagramController = {
   getActiveType: () => activeType,
   isDiagramActive: () => container.classList.contains('with-diagram'),
   getAvailableTypes: () => [
-    { id: 'bpmn', label: 'BPMN Diagram', enabled: true, toolPrefix: 'bpmn / get_diagram_state / add_element' },
+    { id: 'bpmn', label: 'BPMN Diagram', enabled: true, toolPrefix: 'bpmn_*' },
     { id: 'story-map', label: 'User Story Mapping', enabled: true, toolPrefix: 'usm_*' },
-    { id: 'flow-diagram', label: 'Flow Diagram', enabled: false, note: 'Coming in next MVP' }
+    { id: 'flow-diagram', label: 'Flow Diagram', enabled: true, toolPrefix: 'flow_*' }
   ],
   switchType: async (type, { createNew = true } = {}) => {
-    if (type !== 'bpmn' && type !== 'story-map') {
+    if (![ 'bpmn', 'story-map', 'flow-diagram' ].includes(type)) {
       throw new Error(`Unsupported diagram type: ${type}`);
     }
     if (createNew) {
@@ -334,6 +381,7 @@ const diagramController = {
 registerAllTools({
   bpmnModeler,
   getStoryMapModeler: () => storyMapModeler,
+  getFlowModeler: () => flowModeler,
   controller: diagramController,
   onBpmnReady: () => {
     setActiveType('bpmn');
@@ -345,9 +393,20 @@ registerAllTools({
     setDiagramActive();
     updateDownloadLinks();
   },
+  onFlowReady: () => {
+    setActiveType('flow-diagram');
+    setDiagramActive();
+    updateDownloadLinks();
+  },
   ensureStoryMapActive: async () => {
     if (activeType !== 'story-map') {
       setActiveType('story-map');
+      setDiagramActive();
+    }
+  },
+  ensureFlowActive: async () => {
+    if (activeType !== 'flow-diagram') {
+      setActiveType('flow-diagram');
       setDiagramActive();
     }
   }
