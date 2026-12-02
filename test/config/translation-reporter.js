@@ -8,7 +8,7 @@ var {
 
 
 function TranslationReporter() {
-  var translationsFile = path.join(__dirname, '../../docs/translations.json');
+  var translationsFile = path.join(__dirname, '../../docs/bpmn-js/translations.json');
 
   var translations = [];
 
