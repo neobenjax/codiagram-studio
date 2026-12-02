@@ -38,7 +38,7 @@ jobs:
       if: matrix.browser == 'ChromeHeadless'
       uses: codecov/codecov-action@v7
       with:
-        fail_ci_if_error: true
+        fail_ci_if_error: false
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
