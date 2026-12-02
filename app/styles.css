@@ -26,6 +26,10 @@ html, body {
   background: #ffffff;
 }
 
+.content:not(.with-diagram) .canvas {
+  display: none;
+}
+
 /* Intro / Welcome Overlay (demo.bpmn.io replica) */
 .message {
   position: fixed;
