@@ -19,8 +19,8 @@ async function run() {
   console.log('Extracting WebMCP tool manifest...');
   execFileSync(process.execPath, [
     'webmcp-bridge/build/extract-tools.mjs',
-    '--entry', 'app/bpmn-tools.js',
-    '--export', 'registerBpmnTools',
+    '--entry', 'app/all-tools.js',
+    '--export', 'registerAllTools',
     '--out', 'webmcp-bridge/tools.manifest.json'
   ], { stdio: 'inherit' });
 

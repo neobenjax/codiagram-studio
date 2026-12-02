@@ -3,25 +3,26 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>bpmn-js Modeler | WebMCP &amp; Interactive AI Copilot</title>
+  <title>Diagram Studio | BPMN, User Story Mapping &amp; WebMCP</title>
   <link rel="stylesheet" href="./dist/assets/diagram-js.css" />
   <link rel="stylesheet" href="./dist/assets/bpmn-js.css" />
   <link rel="stylesheet" href="./dist/assets/bpmn-font/css/bpmn-embedded.css" />
+  <link rel="stylesheet" href="./dist/assets/story-map.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="content" id="js-drop-zone">
-    <!-- Intro / Welcome screen (demo.bpmn.io replica) -->
+    <!-- Intro / Welcome screen -->
     <div class="message intro">
       <div class="note">
-        <h1>Open or create a BPMN diagram</h1>
-        <p>Use <strong>bpmn-js</strong> to view, create and edit BPMN 2.0 diagrams in your browser — with native <strong>WebMCP</strong> tools and real-time <strong>Remote Agent Copilot</strong> sync.</p>
+        <h1>Open or create a diagram</h1>
+        <p>Create <strong>BPMN 2.0</strong> process models or <strong>User Story Maps</strong> in your browser — with native <strong>WebMCP</strong> tools and real-time <strong>Remote Agent Copilot</strong> sync.</p>
         <div class="intro-actions">
           <button type="button" class="btn btn-primary" id="js-create-diagram">Create a new diagram</button>
           <button type="button" class="btn" id="js-open-diagram">Open diagram from file</button>
           <button type="button" class="btn" id="js-sample-diagram">Load sample diagram</button>
         </div>
-        <p class="drop-hint">Or drag &amp; drop a <code>.bpmn</code> / <code>.xml</code> file anywhere onto the canvas.</p>
+        <p class="drop-hint">Or drag &amp; drop a <code>.bpmn</code>, <code>.xml</code>, or <code>.storymap.json</code> file anywhere onto the canvas.</p>
       </div>
     </div>
 
@@ -29,7 +30,7 @@
     <div class="message error">
       <div class="note">
         <h1>Ooops, we could not display that diagram.</h1>
-        <p>You believe your input is valid BPMN 2.0 XML? Inspect the details below or create a new diagram.</p>
+        <p>Inspect the details below or create a new diagram.</p>
         <div class="error-details" id="js-error-details"></div>
         <div class="intro-actions">
           <button type="button" class="btn btn-primary" id="js-error-create">Create a new diagram</button>
@@ -45,23 +46,24 @@
       <button type="button" class="btn btn-sm" id="js-warnings-close">&times;</button>
     </div>
 
-    <!-- BPMN Canvas -->
+    <!-- Isolated Canvases -->
     <div class="canvas" id="js-canvas"></div>
+    <div class="canvas hidden" id="js-storymap-canvas"></div>
 
-    <!-- Bottom-Left Toolbar (demo.bpmn.io replica) -->
+    <!-- Bottom-Left Toolbar -->
     <ul class="buttons">
       <li>
-        <button type="button" class="btn btn-sm" id="js-btn-open" title="Open BPMN diagram (Ctrl/Cmd+O)">Open</button>
+        <button type="button" class="btn btn-sm" id="js-btn-open" title="Open diagram (Ctrl/Cmd+O)">Open</button>
       </li>
       <li>
-        <button type="button" class="btn btn-sm" id="js-btn-new" title="Create new BPMN diagram">New</button>
+        <button type="button" class="btn btn-sm" id="js-btn-new" title="Create new diagram">New</button>
       </li>
       <li class="divider"></li>
       <li>
-        <a class="btn btn-sm" id="js-download-diagram" href="#" download="diagram.bpmn" title="Download BPMN 2.0 XML (Ctrl/Cmd+S)">Download BPMN</a>
+        <a class="btn btn-sm" id="js-download-diagram" href="#" download="diagram.bpmn" title="Download editable diagram file (Ctrl/Cmd+S)">Download</a>
       </li>
       <li>
-        <a class="btn btn-sm" id="js-download-svg" href="#" download="diagram.svg" title="Download SVG image">Download SVG</a>
+        <button type="button" class="btn btn-sm" id="js-btn-export" title="Export diagram as PNG, JPG, PDF, or SVG">Export As...</button>
       </li>
       <li class="divider"></li>
       <li>
@@ -78,37 +80,73 @@
       </li>
     </ul>
 
-    <input type="file" id="js-file-input" accept=".bpmn,.xml" class="hidden" />
+    <input type="file" id="js-file-input" accept=".bpmn,.xml,.json,.storymap.json" class="hidden" />
+  </div>
+
+  <!-- Diagram Type Picker Modal (Create / Open / Sample) -->
+  <div class="modal-backdrop" id="js-type-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="js-type-modal-title">Create a Diagram</h2>
+        <button type="button" class="btn btn-sm" id="js-type-modal-close">&times;</button>
+      </div>
+      <p id="js-type-modal-desc" class="modal-desc">Choose the type of diagram you want to work with:</p>
+      <div class="type-grid">
+        <button type="button" class="type-card" data-diagram-type="bpmn">
+          <div class="type-card-title">BPMN Diagram</div>
+          <div class="type-card-sub">Standard BPMN 2.0 process modeling with tasks, gateways, events &amp; flows.</div>
+        </button>
+        <button type="button" class="type-card" data-diagram-type="story-map">
+          <div class="type-card-title">User Story Mapping</div>
+          <div class="type-card-sub">3-level Agile map (Activities → Steps → Details), fixed level colors, frames &amp; release slices.</div>
+        </button>
+        <button type="button" class="type-card type-card-disabled" data-diagram-type="flow-diagram" disabled title="Coming in next MVP">
+          <div class="type-card-title">Flow Diagram <span class="badge-soon">Next MVP</span></div>
+          <div class="type-card-sub">General flowcharts with process, decision, input/output nodes &amp; connectors.</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export As Modal -->
+  <div class="modal-backdrop" id="js-export-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Export Diagram As</h2>
+        <button type="button" class="btn btn-sm" id="js-export-close">&times;</button>
+      </div>
+      <p class="modal-desc">Select an output format to download the current diagram:</p>
+      <div class="export-grid">
+        <button type="button" class="btn btn-primary" data-export-format="png">Export PNG</button>
+        <button type="button" class="btn btn-primary" data-export-format="jpg">Export JPG</button>
+        <button type="button" class="btn btn-primary" data-export-format="pdf">Export PDF</button>
+        <button type="button" class="btn" data-export-format="svg">Export SVG</button>
+      </div>
+    </div>
   </div>
 
   <!-- Keyboard Shortcuts Modal -->
   <div class="modal-backdrop" id="js-shortcuts-modal">
     <div class="modal">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h2 style="margin:0;font-size:16px;">Keyboard Shortcuts</h2>
+      <div class="modal-header">
+        <h2>Keyboard Shortcuts</h2>
         <button type="button" class="btn btn-sm" id="js-shortcuts-close">&times;</button>
       </div>
       <table>
         <tbody>
           <tr><td>Open diagram from local file system</td><td>Ctrl / ⌘ + O</td></tr>
-          <tr><td>Download BPMN 2.0 diagram</td><td>Ctrl / ⌘ + S</td></tr>
+          <tr><td>Download editable diagram file</td><td>Ctrl / ⌘ + S</td></tr>
           <tr><td>Undo</td><td>Ctrl / ⌘ + Z</td></tr>
           <tr><td>Redo</td><td>Ctrl / ⌘ + ⇧ + Z</td></tr>
-          <tr><td>Select All</td><td>Ctrl / ⌘ + A</td></tr>
-          <tr><td>Copy / Paste</td><td>Ctrl / ⌘ + C / V</td></tr>
-          <tr><td>Direct Editing</td><td>E</td></tr>
-          <tr><td>Hand Tool</td><td>H</td></tr>
-          <tr><td>Lasso Tool</td><td>L</td></tr>
-          <tr><td>Space Tool</td><td>S</td></tr>
-          <tr><td>Replace Tool</td><td>R</td></tr>
-          <tr><td>Append anything</td><td>A</td></tr>
-          <tr><td>Create anything</td><td>N</td></tr>
+          <tr><td>Direct Editing</td><td>E / Double-click</td></tr>
+          <tr><td>Delete selected element</td><td>Delete / Backspace</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 
   <script src="./dist/bpmn-modeler.production.min.js"></script>
+  <script src="./dist/story-map.production.min.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

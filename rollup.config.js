@@ -16,32 +16,46 @@ const outputDir = 'dist';
 const distros = [
   {
     input: 'Viewer',
-    output: 'bpmn-viewer'
+    output: 'bpmn-viewer',
+    name: 'BpmnJS'
   },
   {
     input: 'NavigatedViewer',
-    output: 'bpmn-navigated-viewer'
+    output: 'bpmn-navigated-viewer',
+    name: 'BpmnJS'
   },
   {
     input: 'Modeler',
-    output: 'bpmn-modeler'
+    output: 'bpmn-modeler',
+    name: 'BpmnJS'
+  },
+  {
+    input: 'story-map/index',
+    output: 'story-map',
+    name: 'StoryMapJS',
+    exports: 'named'
   }
 ];
 
 const configs = distros.reduce(function(configs, distro) {
   const {
     input,
-    output
+    output,
+    name,
+    exports: exportMode
   } = distro;
+
+  const outputExtra = exportMode ? { exports: exportMode } : {};
 
   return [
     ...configs,
     {
       input: `./lib/${input}.js`,
       output: {
-        name: 'BpmnJS',
+        name,
         file: `${outputDir}/${output}.development.js`,
-        format: 'umd'
+        format: 'umd',
+        ...outputExtra
       },
       plugins: pgl([
         banner(output)
@@ -50,9 +64,10 @@ const configs = distros.reduce(function(configs, distro) {
     {
       input: `./lib/${input}.js`,
       output: {
-        name: 'BpmnJS',
+        name,
         file: `${outputDir}/${output}.production.min.js`,
-        format: 'umd'
+        format: 'umd',
+        ...outputExtra
       },
       plugins: pgl([
         banner(output, true),
