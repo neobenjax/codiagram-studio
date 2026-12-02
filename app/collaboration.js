@@ -1,8 +1,9 @@
 /**
  * Collaboration Tunnel & Google Docs-style Version History Manager.
  * Supports:
- *  - Session ID sharing (?session=<id>) across tabs/windows (BroadcastChannel)
- *    and optional remote WebSocket relay (?collabWs=ws://...)
+ *  - Cross-machine & cross-browser P2P sync via WebRTC DataChannels (PeerJS)
+ *  - Instant same-browser tab sync via BroadcastChannel
+ *  - Optional WebSocket room relay (?collabWs=ws://...)
  *  - Co-editing between multiple humans and a connected WebMCP AI Agent
  *  - Full Change Tracking / Version History with one-click Restore
  */
@@ -27,6 +28,10 @@ export class CollaborationManager {
     this._sessionId = null;
     this._channel = null;
     this._ws = null;
+    this._rtcPeer = null;
+    this._rtcConns = new Set();
+    this._rtcRole = null; // 'host' | 'guest' | null
+    this._seenMsgIds = new Set();
     this._peers = new Map();
     this._versions = [];
     this._suppressBroadcast = false;
@@ -90,6 +95,8 @@ export class CollaborationManager {
       this._channel.onmessage = (ev) => this._handleMessage(ev.data);
     }
 
+    this._initPeerRtc(this._sessionId);
+
     if (wsRelayUrl) {
       this._connectWsRelay(wsRelayUrl);
     }
@@ -109,9 +116,99 @@ export class CollaborationManager {
       this._ws.close();
       this._ws = null;
     }
+    for (const conn of this._rtcConns) {
+      try { conn.close(); } catch { /* ignore */ }
+    }
+    this._rtcConns.clear();
+    if (this._rtcPeer) {
+      try { this._rtcPeer.destroy(); } catch { /* ignore */ }
+      this._rtcPeer = null;
+    }
+    this._rtcRole = null;
     this._peers.clear();
+    this._seenMsgIds.clear();
     this._sessionId = null;
     this._notify();
+  }
+
+  _initPeerRtc(sessionId) {
+    if (typeof window === 'undefined' || typeof window.Peer !== 'function') return;
+
+    const safeId = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const hostPeerId = `dcollab-host-${safeId}`;
+    const expectedSession = sessionId;
+
+    const attachConn = (conn, isHost) => {
+      this._rtcConns.add(conn);
+      conn.on('open', () => {
+        if (this._sessionId !== expectedSession) return;
+        const helloPacket = {
+          msgId: uid('msg'),
+          type: 'hello',
+          peer: this._selfPeer(),
+          senderId: this._peerId,
+          sessionId: this._sessionId
+        };
+        try { conn.send(helloPacket); } catch { /* ignore */ }
+      });
+      conn.on('data', (data) => {
+        if (this._sessionId !== expectedSession) return;
+        if (isHost) {
+
+          // Relay to all other connected guests in star topology
+          for (const other of this._rtcConns) {
+            if (other !== conn && other.open) {
+              try { other.send(data); } catch { /* ignore */ }
+            }
+          }
+        }
+        this._handleMessage(data);
+      });
+      conn.on('close', () => {
+        this._rtcConns.delete(conn);
+      });
+      conn.on('error', () => {
+        this._rtcConns.delete(conn);
+      });
+    };
+
+    const startGuest = () => {
+      if (this._sessionId !== expectedSession) return;
+      this._rtcRole = 'guest';
+      const guestPeer = new window.Peer();
+      this._rtcPeer = guestPeer;
+      guestPeer.on('open', () => {
+        if (this._sessionId !== expectedSession) return;
+        const conn = guestPeer.connect(hostPeerId, { reliable: true });
+        attachConn(conn, false);
+      });
+      guestPeer.on('error', (err) => {
+        console.warn('[Collab] Guest PeerJS error:', err?.type || err);
+      });
+    };
+
+    const hostPeer = new window.Peer(hostPeerId);
+    this._rtcPeer = hostPeer;
+    this._rtcRole = 'host';
+
+    hostPeer.on('open', () => {
+      if (this._sessionId !== expectedSession) return;
+      this._notify();
+    });
+
+    hostPeer.on('connection', (conn) => {
+      if (this._sessionId !== expectedSession) return;
+      attachConn(conn, true);
+    });
+
+    hostPeer.on('error', (err) => {
+      if (err?.type === 'unavailable-id') {
+        try { hostPeer.destroy(); } catch { /* ignore */ }
+        startGuest();
+      } else {
+        console.warn('[Collab] Host PeerJS error:', err?.type || err);
+      }
+    });
   }
 
   _connectWsRelay(wsRelayUrl) {
@@ -132,11 +229,21 @@ export class CollaborationManager {
   }
 
   _broadcast(msg) {
-    const packet = { ...msg, senderId: this._peerId, sessionId: this._sessionId };
+    const packet = {
+      msgId: msg.msgId || uid('msg'),
+      ...msg,
+      senderId: this._peerId,
+      sessionId: this._sessionId
+    };
     if (this._channel) {
       try {
         this._channel.postMessage(packet);
       } catch { /* ignore */ }
+    }
+    for (const conn of this._rtcConns) {
+      if (conn.open) {
+        try { conn.send(packet); } catch { /* ignore */ }
+      }
     }
     if (this._ws && this._ws.readyState === WebSocket.OPEN) {
       try {
@@ -147,6 +254,14 @@ export class CollaborationManager {
 
   async _handleMessage(msg) {
     if (!msg || msg.senderId === this._peerId || msg.sessionId !== this._sessionId) return;
+    if (msg.msgId) {
+      if (this._seenMsgIds.has(msg.msgId)) return;
+      this._seenMsgIds.add(msg.msgId);
+      if (this._seenMsgIds.size > 500) {
+        const first = this._seenMsgIds.values().next().value;
+        this._seenMsgIds.delete(first);
+      }
+    }
 
     if (msg.type === 'hello') {
       if (msg.peer) this._peers.set(msg.peer.id, msg.peer);
@@ -157,6 +272,7 @@ export class CollaborationManager {
         type: 'welcome-state',
         targetId: msg.senderId,
         peer: this._selfPeer(),
+        peers: this.getPeers().filter((p) => !p.isSelf),
         diagramType: current?.diagramType || null,
         payload: current?.payload || null,
         versions: this._versions
@@ -180,6 +296,13 @@ export class CollaborationManager {
     if (msg.type === 'welcome-state') {
       if (msg.targetId && msg.targetId !== this._peerId) return;
       if (msg.peer) this._peers.set(msg.peer.id, msg.peer);
+      if (Array.isArray(msg.peers)) {
+        for (const p of msg.peers) {
+          if (p && p.id && p.id !== this._peerId) {
+            this._peers.set(p.id, p);
+          }
+        }
+      }
       if (Array.isArray(msg.versions) && msg.versions.length > this._versions.length) {
         this._versions = msg.versions;
       }
@@ -292,6 +415,7 @@ export class CollaborationManager {
   _notify() {
     this._onStatusChange({
       sessionId: this._sessionId,
+      rtcRole: this._rtcRole,
       peers: this.getPeers(),
       versions: this.getVersions(),
       shareUrl: this.getShareUrl()

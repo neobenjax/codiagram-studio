@@ -93,6 +93,7 @@ async function openBpmnDiagram(xml) {
     }
 
     await updateDownloadLinks();
+    collabManager?.recordLocalChange({ summary: 'Opened BPMN diagram' });
   } catch (err) {
     console.error('Failed to import BPMN diagram:', err);
     setDiagramError(err);
@@ -107,6 +108,7 @@ async function openStoryMapDiagram(jsonOrObj) {
     setDiagramActive();
     storyMapModeler.get('canvas').zoom('fit-viewport');
     await updateDownloadLinks();
+    collabManager?.recordLocalChange({ summary: 'Opened User Story Map' });
   } catch (err) {
     console.error('Failed to import User Story Map:', err);
     setDiagramError(err);
@@ -121,6 +123,7 @@ async function openFlowDiagram(jsonOrObj) {
     setDiagramActive();
     flowModeler.get('canvas').zoom('fit-viewport');
     await updateDownloadLinks();
+    collabManager?.recordLocalChange({ summary: 'Opened Flow Diagram' });
   } catch (err) {
     console.error('Failed to import Flow Diagram:', err);
     setDiagramError(err);
@@ -136,6 +139,7 @@ async function createNewDiagram(type = activeType) {
     setDiagramActive();
     getActiveModeler().get('canvas').zoom('fit-viewport');
     await updateDownloadLinks();
+    collabManager?.recordLocalChange({ summary: `Created new ${type}` });
   } catch (err) {
     console.error('Failed to create diagram:', err);
     setDiagramError(err);

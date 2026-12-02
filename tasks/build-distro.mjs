@@ -35,6 +35,9 @@ async function run() {
   console.log('copy bpmn-js.css to ' + dest);
   await cp('./assets/*.css', dest + '/assets');
 
+  console.log('copy peerjs.min.js to ' + dest);
+  fs.copyFileSync(resolve('peerjs', '/dist/peerjs.min.js'), path.join(dest, 'peerjs.min.js'));
+
   console.log('building pre-packaged distributions');
 
   await exec('rollup', [ '-c', '--bundleConfigAsCjs' ], {
