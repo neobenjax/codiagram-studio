@@ -666,8 +666,12 @@ document.getElementById('js-warnings-close').addEventListener('click', () => {
   warningsBanner.classList.remove('visible');
 });
 
-// Global shortcuts Ctrl/Cmd+O and Ctrl/Cmd+S
+// Global shortcuts Ctrl/Cmd+O, Ctrl/Cmd+S, and Escape to close open modals
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
     e.preventDefault();
     openSourcePicker();
@@ -1054,6 +1058,9 @@ const driveModal = document.getElementById('js-drive-modal');
 const driveModalTitle = document.getElementById('js-drive-modal-title');
 const driveModalDesc = document.getElementById('js-drive-modal-desc');
 const driveBadge = document.getElementById('js-drive-badge');
+const driveStatusDot = document.getElementById('js-drive-status-dot');
+const driveAccountTitle = document.getElementById('js-drive-account-title');
+const driveDevOverrideEl = document.getElementById('js-drive-dev-override');
 const driveClientIdInput = document.getElementById('js-drive-client-id');
 const driveConnectBtn = document.getElementById('js-drive-connect');
 const driveDisconnectBtn = document.getElementById('js-drive-disconnect');
@@ -1069,6 +1076,19 @@ const driveSaveBar = document.getElementById('js-drive-save-bar');
 const driveFilenameInput = document.getElementById('js-drive-filename');
 const driveSaveBtn = document.getElementById('js-drive-save-btn');
 const driveFeedbackEl = document.getElementById('js-drive-feedback');
+
+const DRIVE_FOLDER_ICON_SVG = '<svg class="drive-row-icon drive-row-icon-folder" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
+const DRIVE_FILE_ICON_SVG = '<svg class="drive-row-icon drive-row-icon-file" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+
+function getDiagramFileBadge(name = '') {
+  const lower = String(name).toLowerCase();
+  if (lower.endsWith('.storymap.json')) return 'Story Map';
+  if (lower.endsWith('.flow.json')) return 'Flow';
+  if (lower.endsWith('.bpmn')) return 'BPMN';
+  if (lower.endsWith('.xml')) return 'XML';
+  if (lower.endsWith('.json')) return 'JSON';
+  return '';
+}
 
 let driveModalMode = 'manage'; // 'manage' | 'open' | 'pick-folder'
 let driveBrowsePath = [ { id: 'root', name: 'My Drive' } ];
@@ -1103,21 +1123,33 @@ const driveManager = new GoogleDriveManager({
     if (status.connected) {
       driveBadge.textContent = status.selectedFolder.name;
       driveBadge.classList.add('live');
+      driveStatusDot.classList.add('connected');
+      driveConnectBtn.classList.add('hidden');
       driveDisconnectBtn.classList.remove('hidden');
       driveBrowserEl.classList.remove('hidden');
-      const who = status.user?.emailAddress || status.user?.displayName || 'Connected';
-      driveStatusText.textContent = `Connected as ${who}.`;
-      const profileName = (status.user?.displayName || '').trim()
-        || (status.user?.emailAddress ? status.user.emailAddress.split('@')[0] : '');
+      const displayName = (status.user?.displayName || '').trim();
+      const email = (status.user?.emailAddress || '').trim();
+      driveAccountTitle.textContent = displayName || email || 'Google Drive Connected';
+      driveStatusText.textContent = email && displayName ? `Connected as ${email}` : 'Connected to Google Drive';
+      const profileName = displayName || (email ? email.split('@')[0] : '');
       if (profileName) {
         collabManager.syncGoogleProfileName(profileName);
       }
     } else {
       driveBadge.textContent = 'Off';
       driveBadge.classList.remove('live');
+      driveStatusDot.classList.remove('connected');
+      driveConnectBtn.classList.remove('hidden');
       driveDisconnectBtn.classList.add('hidden');
       driveBrowserEl.classList.add('hidden');
-      driveStatusText.textContent = 'Not connected. Configure a Google Cloud OAuth 2.0 Web Client ID (with this origin authorized) to sign in.';
+      driveAccountTitle.textContent = 'Google Drive';
+      if (status.originMode === 'unauthorized') {
+        driveStatusText.textContent = 'Google Drive sign-in is only enabled on the official Codiagram Studio site.';
+      } else if (status.originMode === 'local' && !status.clientIdConfigured) {
+        driveStatusText.textContent = 'Running locally: expand "Local Development Override" below to configure a dev OAuth Client ID.';
+      } else {
+        driveStatusText.textContent = 'Sign in with Google to browse folders, open diagrams, and save directly to Drive.';
+      }
     }
     driveTargetFolderEl.textContent = status.selectedFolder.name;
     exportDriveFolderLabel.textContent = status.selectedFolder.name;
@@ -1125,45 +1157,66 @@ const driveManager = new GoogleDriveManager({
 });
 
 window.__driveManager = driveManager;
-driveClientIdInput.value = driveManager.getClientId();
+if (driveManager.getOriginMode() === 'local') {
+  driveDevOverrideEl.classList.remove('hidden');
+  driveClientIdInput.value = driveManager.getClientId();
+} else {
+  driveDevOverrideEl.classList.add('hidden');
+}
+driveManager._notify();
 
 async function refreshDriveBrowser() {
   if (!driveManager.isConnected()) return;
   const current = driveBrowsePath[driveBrowsePath.length - 1];
-  driveBreadcrumbsEl.innerHTML = driveBrowsePath.map((crumb, idx) =>
-    `<button type="button" class="drive-crumb" data-crumb-idx="${idx}">${escapeHtml(crumb.name)}</button>`
-  ).join(' / ');
+  const selectedFolderId = driveManager.getSelectedFolder().id;
+  driveBreadcrumbsEl.innerHTML = driveBrowsePath.map((crumb, idx) => {
+    const isLast = idx === driveBrowsePath.length - 1;
+    return `<button type="button" class="drive-crumb${isLast ? ' active' : ''}" data-crumb-idx="${idx}"${isLast ? ' aria-current="location"' : ''}>${escapeHtml(crumb.name)}</button>`;
+  }).join('<span class="drive-crumb-sep" aria-hidden="true">›</span>');
 
-  driveListEl.innerHTML = '<li class="history-empty">Loading Google Drive folder...</li>';
+  driveListEl.innerHTML = '<li class="drive-empty">Loading Google Drive folder...</li>';
   try {
     const { folders, files } = await driveManager.listFolderContents(current.id);
     const items = [];
     for (const f of folders) {
+      const isSelected = f.id === selectedFolderId;
       items.push(`
-        <li class="drive-item">
-          <span class="drive-item-name">📁 ${escapeHtml(f.name)}</span>
-          <span class="collab-peer-actions">
-            <button type="button" class="btn btn-sm" data-drive-enter-folder="${escapeHtml(f.id)}" data-drive-folder-name="${escapeHtml(f.name)}">Open</button>
-            <button type="button" class="btn btn-sm" data-drive-pick-folder="${escapeHtml(f.id)}" data-drive-folder-name="${escapeHtml(f.name)}">Select</button>
+        <li class="drive-item drive-item-folder${isSelected ? ' is-selected' : ''}">
+          <button type="button" class="drive-item-main" data-drive-enter-folder="${escapeHtml(f.id)}" data-drive-folder-name="${escapeHtml(f.name)}" title="Open folder ${escapeHtml(f.name)}">
+            ${DRIVE_FOLDER_ICON_SVG}
+            <span class="drive-item-label">${escapeHtml(f.name)}</span>
+          </button>
+          <span class="drive-item-actions">
+            ${isSelected
+    ? '<span class="drive-selected-pill">Selected</span>'
+    : `<button type="button" class="btn btn-sm drive-select-btn" data-drive-pick-folder="${escapeHtml(f.id)}" data-drive-folder-name="${escapeHtml(f.name)}">Select</button>`
+}
           </span>
         </li>
       `);
     }
     if (driveModalMode !== 'pick-folder') {
       for (const file of files) {
+        const badge = getDiagramFileBadge(file.name);
         items.push(`
-          <li class="drive-item">
-            <span class="drive-item-name">📄 ${escapeHtml(file.name)}</span>
-            <button type="button" class="btn btn-primary btn-sm" data-drive-open-file="${escapeHtml(file.id)}">Load</button>
+          <li class="drive-item drive-item-file">
+            <div class="drive-item-main">
+              ${DRIVE_FILE_ICON_SVG}
+              <span class="drive-item-label">${escapeHtml(file.name)}</span>
+              ${badge ? `<span class="drive-file-badge">${escapeHtml(badge)}</span>` : ''}
+            </div>
+            <span class="drive-item-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-drive-open-file="${escapeHtml(file.id)}">Open</button>
+            </span>
           </li>
         `);
       }
     }
     driveListEl.innerHTML = items.length > 0
       ? items.join('')
-      : '<li class="history-empty">No subfolders or diagram files in this folder.</li>';
+      : '<li class="drive-empty">No subfolders or diagram files in this folder.</li>';
   } catch (err) {
-    driveListEl.innerHTML = `<li class="history-empty">${escapeHtml(err?.message || String(err))}</li>`;
+    driveListEl.innerHTML = `<li class="drive-empty">${escapeHtml(err?.message || String(err))}</li>`;
   }
 }
 
@@ -1199,7 +1252,8 @@ driveModal.addEventListener('click', (e) => {
 driveConnectBtn.addEventListener('click', async () => {
   showDriveFeedback('');
   try {
-    await driveManager.connect(driveClientIdInput.value);
+    const customId = driveManager.getOriginMode() === 'local' ? driveClientIdInput.value : null;
+    await driveManager.connect(customId);
     showDriveFeedback('Connected to Google Drive.');
     await refreshDriveBrowser();
   } catch (err) {
@@ -1261,6 +1315,8 @@ driveListEl.addEventListener('click', async (e) => {
     showDriveFeedback(`Selected folder "${name}".`);
     if (driveModalMode === 'pick-folder') {
       driveModal.classList.remove('open');
+    } else {
+      refreshDriveBrowser();
     }
     return;
   }

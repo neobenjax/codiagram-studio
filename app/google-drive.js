@@ -5,12 +5,40 @@
  */
 
 const CLIENT_ID_STORAGE_KEY = 'codiagram_gdrive_client_id';
-const DRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
+const PRODUCTION_CLIENT_ID = '1006216483313-imkf9utn1t60svlbnh8atj30pjhsrvdi.apps.googleusercontent.com';
+const PRODUCTION_ORIGIN = 'https://neobenjax.github.io';
+const PRODUCTION_PATH_PREFIX = '/codiagram-studio';
+const DRIVE_SCOPES = [
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/drive.readonly',
+  'openid',
+  'https://www.googleapis.com/auth/userinfo.profile',
+  'https://www.googleapis.com/auth/userinfo.email'
+].join(' ');
 const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3';
 
 const DIAGRAM_EXTENSIONS = [ '.bpmn', '.xml', '.storymap.json', '.flow.json', '.json' ];
+
+export function isProductionOrigin() {
+  if (typeof window === 'undefined' || !window.location) return false;
+  const { origin, pathname = '' } = window.location;
+  if (origin !== PRODUCTION_ORIGIN) return false;
+  return pathname === PRODUCTION_PATH_PREFIX || pathname.startsWith(`${PRODUCTION_PATH_PREFIX}/`);
+}
+
+export function isLocalDevOrigin() {
+  if (typeof window === 'undefined' || !window.location) return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1';
+}
+
+export function getOriginMode() {
+  if (isProductionOrigin()) return 'production';
+  if (isLocalDevOrigin()) return 'local';
+  return 'unauthorized';
+}
 
 function loadGisScript() {
   return new Promise((resolve, reject) => {
@@ -55,7 +83,7 @@ export function isSupportedDiagramFile(name = '') {
 export class GoogleDriveManager {
   constructor({ onStatusChange } = {}) {
     this._onStatusChange = onStatusChange || (() => {});
-    this._clientId = readStoredClientId();
+    this._customClientId = readStoredClientId();
     this._accessToken = null;
     this._expiresAt = 0;
     this._user = null;
@@ -67,15 +95,30 @@ export class GoogleDriveManager {
     this._mockAdapter = null;
   }
 
+  getOriginMode() {
+    return getOriginMode();
+  }
+
   getClientId() {
-    return this._clientId;
+    const mode = this.getOriginMode();
+    if (mode === 'production') {
+      return PRODUCTION_CLIENT_ID;
+    }
+    if (mode === 'local') {
+      return this._customClientId;
+    }
+    return '';
   }
 
   setClientId(clientId) {
-    this._clientId = String(clientId || '').trim();
+    this._customClientId = String(clientId || '').trim();
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(CLIENT_ID_STORAGE_KEY, this._clientId);
+        if (this._customClientId) {
+          localStorage.setItem(CLIENT_ID_STORAGE_KEY, this._customClientId);
+        } else {
+          localStorage.removeItem(CLIENT_ID_STORAGE_KEY);
+        }
       }
     } catch { /* ignore */ }
     this._notify();
@@ -122,29 +165,35 @@ export class GoogleDriveManager {
   getStatus() {
     return {
       connected: this.isConnected(),
-      clientIdConfigured: Boolean(this._clientId),
+      originMode: this.getOriginMode(),
+      clientIdConfigured: Boolean(this.getClientId()),
       user: this._user ? { ...this._user } : null,
       selectedFolder: this.getSelectedFolder()
     };
   }
 
   async connect(clientId = null) {
-    if (clientId !== null && clientId !== undefined) {
+    const mode = this.getOriginMode();
+    if (mode === 'local' && clientId !== null && clientId !== undefined) {
       this.setClientId(clientId);
     }
     if (this._mockAdapter) {
       this._notify();
       return this.getStatus();
     }
-    if (!this._clientId) {
-      throw new Error('Please enter a Google OAuth 2.0 Client ID first.');
+    if (mode === 'unauthorized') {
+      throw new Error('Google Drive sign-in is restricted to the official Codiagram Studio origin (https://neobenjax.github.io/codiagram-studio/).');
+    }
+    const effectiveClientId = this.getClientId();
+    if (!effectiveClientId) {
+      throw new Error('Local dev testing requires your own dev OAuth Client ID under "Local Development Override" (production Client ID is locked to https://neobenjax.github.io).');
     }
 
     await loadGisScript();
 
     const tokenResp = await new Promise((resolve, reject) => {
       const tokenClient = window.google.accounts.oauth2.initTokenClient({
-        client_id: this._clientId,
+        client_id: effectiveClientId,
         scope: DRIVE_SCOPES,
         callback: (resp) => {
           if (resp?.error) {

@@ -20,7 +20,7 @@
         <p>Create <strong>BPMN 2.0</strong> process models or <strong>User Story Maps</strong> in your browser — with native <strong>WebMCP</strong> tools and real-time <strong>Remote Agent Copilot</strong> sync.</p>
         <div class="intro-actions">
           <button type="button" class="btn btn-primary" id="js-create-diagram">Create a new diagram</button>
-          <button type="button" class="btn" id="js-open-diagram">Open diagram from file</button>
+          <button type="button" class="btn" id="js-open-diagram">Open a diagram</button>
           <button type="button" class="btn" id="js-sample-diagram">Load sample diagram</button>
         </div>
         <p class="drop-hint">Or drag &amp; drop a <code>.bpmn</code>, <code>.xml</code>, or <code>.storymap.json</code> file anywhere onto the canvas.</p>
@@ -127,41 +127,67 @@
 
   <!-- Google Drive Modal (Connect, Browse Folders, Save Diagram, Open File) -->
   <div class="modal-backdrop" id="js-drive-modal">
-    <div class="modal modal-wide">
+    <div class="modal modal-wide drive-modal">
       <div class="modal-header">
-        <h2 id="js-drive-modal-title">Google Drive</h2>
-        <button type="button" class="btn btn-sm" id="js-drive-close">&times;</button>
+        <div class="drive-modal-heading">
+          <span class="drive-modal-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+            </svg>
+          </span>
+          <h2 id="js-drive-modal-title">Google Drive</h2>
+        </div>
+        <button type="button" class="btn btn-sm" id="js-drive-close" aria-label="Close Google Drive dialog">&times;</button>
       </div>
       <p class="modal-desc" id="js-drive-modal-desc">Connect your Google Drive to open diagrams or save/export directly into a chosen folder.</p>
 
-      <div class="drive-auth-box" id="js-drive-auth-box">
-        <label class="collab-label">Google OAuth 2.0 Web Client ID</label>
-        <div class="collab-row">
-          <input type="text" class="input" id="js-drive-client-id" placeholder="1234567890-xxxx.apps.googleusercontent.com" />
-          <button type="button" class="btn btn-primary btn-sm" id="js-drive-connect">Connect</button>
+      <div class="drive-account-card" id="js-drive-auth-box">
+        <div class="drive-account-info">
+          <span class="drive-status-dot" id="js-drive-status-dot" aria-hidden="true"></span>
+          <div class="drive-account-copy">
+            <div class="drive-account-title" id="js-drive-account-title">Google Drive</div>
+            <div class="drive-status-line" id="js-drive-status-text">Sign in with Google to browse folders, open diagrams, and save directly to Drive.</div>
+          </div>
+        </div>
+        <div class="drive-account-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="js-drive-connect">Connect Google Drive</button>
           <button type="button" class="btn btn-sm hidden" id="js-drive-disconnect">Disconnect</button>
         </div>
-        <div class="drive-status-line" id="js-drive-status-text">Not connected. Configure a Google Cloud OAuth 2.0 Web Client ID (with this origin authorized) to sign in.</div>
       </div>
+
+      <details class="drive-dev-override hidden" id="js-drive-dev-override">
+        <summary>Local Development Override (Dev OAuth Client ID)</summary>
+        <div class="drive-dev-override-body">
+          <p class="drive-dev-hint">The built-in production OAuth Client ID is locked to <code>https://neobenjax.github.io</code>. Enter a separate local dev Client ID to test Google Drive on <code>localhost</code>.</p>
+          <div class="collab-row">
+            <input type="text" class="input" id="js-drive-client-id" placeholder="local-dev-client-id.apps.googleusercontent.com" />
+          </div>
+        </div>
+      </details>
 
       <div class="drive-browser hidden" id="js-drive-browser">
         <div class="drive-toolbar">
-          <div class="drive-breadcrumbs" id="js-drive-breadcrumbs"></div>
-          <div class="collab-row">
-            <input type="text" class="input" id="js-drive-new-folder-name" placeholder="New folder name" />
-            <button type="button" class="btn btn-sm" id="js-drive-create-folder">+ Folder</button>
+          <nav class="drive-breadcrumbs" id="js-drive-breadcrumbs" aria-label="Google Drive folder path"></nav>
+          <div class="drive-new-folder-row">
+            <input type="text" class="input" id="js-drive-new-folder-name" placeholder="New folder name..." />
+            <button type="button" class="btn btn-sm" id="js-drive-create-folder">+ New Folder</button>
           </div>
         </div>
 
         <div class="drive-selected-bar">
-          <span>Target folder: <strong id="js-drive-target-folder">My Drive</strong></span>
-          <button type="button" class="btn btn-sm" id="js-drive-select-current">Use This Folder</button>
+          <div class="drive-selected-info">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span>Target folder: <strong id="js-drive-target-folder">My Drive</strong></span>
+          </div>
+          <button type="button" class="btn btn-sm drive-use-folder-btn" id="js-drive-select-current">Use Current Folder</button>
         </div>
 
-        <ul class="drive-list" id="js-drive-list"></ul>
+        <ul class="drive-list" id="js-drive-list" role="list"></ul>
 
         <div class="drive-save-bar" id="js-drive-save-bar">
-          <label class="collab-label">Save current diagram to selected folder</label>
+          <label class="collab-label" for="js-drive-filename">Save current diagram to target folder</label>
           <div class="collab-row">
             <input type="text" class="input" id="js-drive-filename" placeholder="diagram.bpmn" />
             <button type="button" class="btn btn-primary btn-sm" id="js-drive-save-btn">Save to Drive</button>
@@ -169,7 +195,7 @@
         </div>
       </div>
 
-      <div class="drive-feedback hidden" id="js-drive-feedback"></div>
+      <div class="drive-feedback hidden" id="js-drive-feedback" role="status" aria-live="polite"></div>
     </div>
   </div>
 
