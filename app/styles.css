@@ -40,7 +40,8 @@ html, body {
   display: none;
 }
 
-.content:not(.with-diagram) .buttons {
+.content:not(.with-diagram) .buttons,
+.content:not(.with-diagram) .title-bar {
   display: none;
 }
 
@@ -119,6 +120,145 @@ html, body {
 .btn:hover {
   background: #f3f4f6;
   border-color: #afb8c1;
+}
+
+.btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  background: #f3f4f6;
+  border-color: #d8dce3;
+  color: #6b7280;
+}
+
+/* Top Diagram Title & Cloud Sync Bar */
+.title-bar {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #d8dce3;
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(8px);
+  max-width: calc(100vw - 380px);
+}
+
+.title-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.title-input {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #111827;
+  width: 190px;
+  max-width: 34vw;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.title-input:hover {
+  border-color: #d0d7de;
+  background: #f8fafc;
+}
+
+.title-input:focus {
+  outline: none;
+  border-color: #0d6efd;
+  background: #ffffff;
+  box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.14);
+}
+
+.title-ext-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 2px 7px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.cloud-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  flex-shrink: 0;
+}
+
+.cloud-sync-btn:hover {
+  background: #f1f5f9;
+}
+
+.cloud-sync-btn:focus-visible {
+  outline: 2px solid #0d6efd;
+  outline-offset: 1px;
+}
+
+.cloud-sync-btn.is-disconnected {
+  color: #94a3b8;
+}
+
+.cloud-sync-btn.is-synced {
+  color: #0d6efd;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.cloud-sync-btn.is-dirty {
+  color: #b45309;
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.cloud-sync-btn.is-saving {
+  color: #047857;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.cloud-sync-btn.is-saving .cloud-sync-label,
+.cloud-sync-btn.is-saving .cloud-sync-icon {
+  animation: cloud-saving-blink 1s ease-in-out infinite;
+}
+
+.cloud-sync-btn.is-error {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+@keyframes cloud-saving-blink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .btn-primary {

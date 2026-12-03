@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T06:33:29.024Z",
+  "generatedAt": "2026-12-03T21:01:59.032Z",
   "source": "app/all-tools.js",
   "tools": [
     {
@@ -1103,6 +1103,68 @@
         },
         "required": [
           "fileId"
+        ]
+      }
+    },
+    {
+      "name": "diagram_get_title",
+      "description": "Get the current diagram title (without extension), full filename with extension, and active diagram type.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "diagram_set_title",
+      "description": "Set the diagram title (extension-free; the appropriate .bpmn / .storymap.json / .flow.json extension is managed automatically).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "New diagram title without extension (e.g. \"order-fulfillment\")"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "gdrive_sync_now",
+      "description": "Immediately save/sync the active diagram to Google Drive using its current title bar filename (updates the existing Drive file in place if already synced).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "gdrive_get_sync_status",
+      "description": "Get the current Google Drive cloud sync state (disconnected, synced, dirty, saving, error), dirty flag, auto-save enabled flag, last saved timestamp, and any sync error.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "gdrive_set_autosave",
+      "description": "Enable or disable the 60-second automatic Google Drive sync for modified diagrams.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "true to enable 60s auto-save, false to pause auto-save"
+          }
+        },
+        "required": [
+          "enabled"
         ]
       }
     },

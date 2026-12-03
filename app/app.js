@@ -20,6 +20,11 @@ const errorDetailsEl = document.getElementById('js-error-details');
 const warningsBanner = document.getElementById('js-warnings-banner');
 
 const downloadLink = document.getElementById('js-download-diagram');
+const saveDriveBtn = document.getElementById('js-btn-save-drive');
+const diagramTitleInput = document.getElementById('js-diagram-title');
+const diagramExtBadge = document.getElementById('js-diagram-ext');
+const cloudSyncBtn = document.getElementById('js-cloud-sync-btn');
+const cloudSyncLabel = document.getElementById('js-cloud-sync-label');
 const shortcutsModal = document.getElementById('js-shortcuts-modal');
 const typeModal = document.getElementById('js-type-modal');
 const typeModalTitle = document.getElementById('js-type-modal-title');
@@ -102,6 +107,107 @@ let activeType = 'bpmn';
 let pendingTypeAction = 'create'; // 'create' | 'open' | 'sample'
 let pendingOpenType = null;
 let lastWarnings = [];
+let diagramTitle = 'diagram';
+let activeDriveFileId = null;
+let isDiagramDirty = false;
+let isSavingToDrive = false;
+let lastDriveSavedAt = null;
+let lastDriveSyncError = null;
+let autoSaveEnabled = true;
+
+function getDiagramExtension(type = activeType) {
+  if (type === 'story-map') return '.storymap.json';
+  if (type === 'flow-diagram') return '.flow.json';
+  return '.bpmn';
+}
+
+function getDefaultBaseTitle(type = activeType) {
+  if (type === 'story-map') return 'story-map';
+  if (type === 'flow-diagram') return 'flow-diagram';
+  return 'diagram';
+}
+
+function stripDiagramExtension(filename = '') {
+  const cleaned = String(filename || '').trim()
+    .replace(/\.(storymap\.json|flow\.json|bpmn|xml|json)$/i, '')
+    .trim();
+  return cleaned || getDefaultBaseTitle();
+}
+
+function getFullDiagramFilename() {
+  const base = (diagramTitle || '').trim() || getDefaultBaseTitle();
+  return `${base}${getDiagramExtension(activeType)}`;
+}
+
+function syncTitleBarUI() {
+  if (diagramTitleInput && document.activeElement !== diagramTitleInput) {
+    diagramTitleInput.value = diagramTitle;
+  }
+  if (diagramExtBadge) {
+    diagramExtBadge.textContent = getDiagramExtension(activeType);
+  }
+  downloadLink.download = getFullDiagramFilename();
+}
+
+function setDiagramTitle(rawTitle, { markDirty = true } = {}) {
+  const next = stripDiagramExtension(rawTitle);
+  const changed = next !== diagramTitle;
+  diagramTitle = next;
+  syncTitleBarUI();
+  if (changed && markDirty && container.classList.contains('with-diagram')) {
+    markDiagramDirty();
+  }
+  return {
+    title: diagramTitle,
+    extension: getDiagramExtension(activeType),
+    fullFilename: getFullDiagramFilename(),
+    activeType
+  };
+}
+
+function getCloudSyncState() {
+  if (!driveManager?.isConnected()) return 'disconnected';
+  if (isSavingToDrive) return 'saving';
+  if (lastDriveSyncError) return 'error';
+  if (isDiagramDirty) return 'dirty';
+  return 'synced';
+}
+
+function updateCloudSyncUI() {
+  const connected = Boolean(driveManager?.isConnected());
+  if (saveDriveBtn) {
+    saveDriveBtn.disabled = !connected || isSavingToDrive;
+  }
+  if (!cloudSyncBtn || !cloudSyncLabel) return;
+  const state = getCloudSyncState();
+  cloudSyncBtn.classList.remove('is-disconnected', 'is-synced', 'is-dirty', 'is-saving', 'is-error');
+  cloudSyncBtn.classList.add(`is-${state}`);
+
+  if (state === 'disconnected') {
+    cloudSyncLabel.textContent = 'Local only';
+    cloudSyncBtn.title = 'Not connected to Google Drive — click to connect';
+  } else if (state === 'saving') {
+    cloudSyncLabel.textContent = 'Saving...';
+    cloudSyncBtn.title = 'Syncing changes to Google Drive...';
+  } else if (state === 'error') {
+    cloudSyncLabel.textContent = 'Save failed';
+    cloudSyncBtn.title = `Changes not saved to Google Drive: ${lastDriveSyncError}. Click to inspect or reconnect.`;
+  } else if (state === 'dirty') {
+    cloudSyncLabel.textContent = 'Unsaved';
+    cloudSyncBtn.title = 'Unsaved changes — press Ctrl/Cmd+S or wait for 1-minute auto-save';
+  } else {
+    cloudSyncLabel.textContent = lastDriveSavedAt ? 'Saved to Drive' : 'Drive connected';
+    cloudSyncBtn.title = lastDriveSavedAt
+      ? `Saved to Google Drive (${driveManager.getSelectedFolder().name}) at ${new Date(lastDriveSavedAt).toLocaleTimeString()}`
+      : `Connected to Google Drive (${driveManager.getSelectedFolder().name})`;
+  }
+}
+
+function markDiagramDirty() {
+  isDiagramDirty = true;
+  lastDriveSyncError = null;
+  updateCloudSyncUI();
+}
 
 function getActiveModeler() {
   if (activeType === 'story-map') return storyMapModeler;
@@ -110,19 +216,17 @@ function getActiveModeler() {
 }
 
 function setActiveType(type) {
+  const prevDefault = getDefaultBaseTitle(activeType);
   activeType = type;
   bpmnCanvasEl.classList.toggle('hidden', type !== 'bpmn');
   storyMapCanvasEl.classList.toggle('hidden', type !== 'story-map');
   flowCanvasEl.classList.toggle('hidden', type !== 'flow-diagram');
   if (type !== 'bpmn') warningsBanner.classList.remove('visible');
 
-  if (type === 'story-map') {
-    downloadLink.download = 'story-map.storymap.json';
-  } else if (type === 'flow-diagram') {
-    downloadLink.download = 'flow-diagram.flow.json';
-  } else {
-    downloadLink.download = 'diagram.bpmn';
+  if (!diagramTitle || diagramTitle === prevDefault) {
+    diagramTitle = getDefaultBaseTitle(type);
   }
+  syncTitleBarUI();
 }
 
 function setDiagramActive() {
@@ -191,11 +295,17 @@ async function openFlowDiagram(jsonOrObj) {
 
 async function createNewDiagram(type = activeType) {
   try {
+    activeDriveFileId = null;
+    diagramTitle = getDefaultBaseTitle(type);
     setActiveType(type);
     await getActiveModeler().createDiagram();
     lastWarnings = [];
     warningsBanner.classList.remove('visible');
     setDiagramActive();
+    isDiagramDirty = false;
+    lastDriveSavedAt = null;
+    lastDriveSyncError = null;
+    updateCloudSyncUI();
     if (type === 'bpmn') bpmnModeler.get('canvas').resized();
     getActiveModeler().get('canvas').zoom('fit-viewport');
     await updateDownloadLinks();
@@ -219,18 +329,19 @@ async function loadSampleDiagram(type = activeType) {
 async function updateDownloadLinks() {
   if (!container.classList.contains('with-diagram')) return;
   try {
+    const filename = getFullDiagramFilename();
     if (activeType === 'story-map') {
       const { json } = await storyMapModeler.saveJSON({ format: true });
       downloadLink.href = 'data:application/json;charset=UTF-8,' + encodeURIComponent(json);
-      downloadLink.download = 'story-map.storymap.json';
+      downloadLink.download = filename;
     } else if (activeType === 'flow-diagram') {
       const { json } = await flowModeler.saveJSON({ format: true });
       downloadLink.href = 'data:application/json;charset=UTF-8,' + encodeURIComponent(json);
-      downloadLink.download = 'flow-diagram.flow.json';
+      downloadLink.download = filename;
     } else {
       const { xml } = await bpmnModeler.saveXML({ format: true });
       downloadLink.href = 'data:application/bpmn20-xml;charset=UTF-8,' + encodeURIComponent(xml);
-      downloadLink.download = 'diagram.bpmn';
+      downloadLink.download = filename;
     }
   } catch { /* ignore */ }
 }
@@ -244,15 +355,24 @@ function debounce(fn, ms) {
 }
 
 bpmnModeler.on('commandStack.changed', debounce(() => {
-  if (activeType === 'bpmn') updateDownloadLinks();
+  if (activeType === 'bpmn') {
+    updateDownloadLinks();
+    markDiagramDirty();
+  }
 }, 50));
 
 storyMapModeler.on('commandStack.changed', debounce(() => {
-  if (activeType === 'story-map') updateDownloadLinks();
+  if (activeType === 'story-map') {
+    updateDownloadLinks();
+    markDiagramDirty();
+  }
 }, 50));
 
 flowModeler.on('commandStack.changed', debounce(() => {
-  if (activeType === 'flow-diagram') updateDownloadLinks();
+  if (activeType === 'flow-diagram') {
+    updateDownloadLinks();
+    markDiagramDirty();
+  }
 }, 50));
 
 downloadLink.addEventListener('mousedown', () => {
@@ -302,6 +422,8 @@ document.getElementById('js-type-modal-close').addEventListener('click', closeTy
 // File open & drag-and-drop
 function openFile(file, forcedType = null) {
   if (!file) return;
+  activeDriveFileId = null;
+  setDiagramTitle(file.name, { markDirty: false });
   const reader = new FileReader();
   reader.onload = (e) => {
     const content = e.target.result;
@@ -666,7 +788,7 @@ document.getElementById('js-warnings-close').addEventListener('click', () => {
   warningsBanner.classList.remove('visible');
 });
 
-// Global shortcuts Ctrl/Cmd+O, Ctrl/Cmd+S, and Escape to close open modals
+// Global shortcuts Ctrl/Cmd+O, Ctrl/Cmd+S (Drive sync), Ctrl/Cmd+Shift+S (Download), and Escape to close open modals
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
@@ -677,8 +799,14 @@ window.addEventListener('keydown', (e) => {
     openSourcePicker();
   } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
-    if (container.classList.contains('with-diagram')) {
-      downloadLink.click();
+    if (!container.classList.contains('with-diagram')) return;
+    if (e.shiftKey) {
+      updateDownloadLinks().then(() => downloadLink.click());
+    } else if (driveManager.isConnected()) {
+      syncActiveDiagramToDrive({ reason: 'shortcut' }).catch(() => {});
+    } else {
+      openDriveModal('manage');
+      showDriveFeedback('Connect Google Drive to save and sync with Ctrl/Cmd+S (or use Ctrl/Cmd+Shift+S to download locally).');
     }
   }
 });
@@ -1072,9 +1200,6 @@ const driveCreateFolderBtn = document.getElementById('js-drive-create-folder');
 const driveTargetFolderEl = document.getElementById('js-drive-target-folder');
 const driveSelectCurrentBtn = document.getElementById('js-drive-select-current');
 const driveListEl = document.getElementById('js-drive-list');
-const driveSaveBar = document.getElementById('js-drive-save-bar');
-const driveFilenameInput = document.getElementById('js-drive-filename');
-const driveSaveBtn = document.getElementById('js-drive-save-btn');
 const driveFeedbackEl = document.getElementById('js-drive-feedback');
 
 const DRIVE_FOLDER_ICON_SVG = '<svg class="drive-row-icon drive-row-icon-folder" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
@@ -1104,9 +1229,7 @@ function showDriveFeedback(msg, isError = false) {
 }
 
 function getDefaultDiagramFilename() {
-  if (activeType === 'story-map') return 'story-map.storymap.json';
-  if (activeType === 'flow-diagram') return 'flow-diagram.flow.json';
-  return 'diagram.bpmn';
+  return getFullDiagramFilename();
 }
 
 // Cleanly broadcast peer departure when closing or reloading the tab
@@ -1153,6 +1276,7 @@ const driveManager = new GoogleDriveManager({
     }
     driveTargetFolderEl.textContent = status.selectedFolder.name;
     exportDriveFolderLabel.textContent = status.selectedFolder.name;
+    updateCloudSyncUI();
   }
 });
 
@@ -1226,16 +1350,12 @@ function openDriveModal(mode = 'manage') {
   if (mode === 'open') {
     driveModalTitle.textContent = 'Open Diagram from Google Drive';
     driveModalDesc.textContent = 'Browse your Google Drive folders and load a .bpmn, .xml, .storymap.json, or .flow.json file.';
-    driveSaveBar.classList.add('hidden');
   } else if (mode === 'pick-folder') {
     driveModalTitle.textContent = 'Choose Google Drive Export Folder';
     driveModalDesc.textContent = 'Navigate to or create the folder where your exported diagram will be saved.';
-    driveSaveBar.classList.add('hidden');
   } else {
     driveModalTitle.textContent = 'Google Drive';
-    driveModalDesc.textContent = 'Connect your Google Drive to open diagrams or save/export directly into a chosen folder.';
-    driveSaveBar.classList.toggle('hidden', !container.classList.contains('with-diagram'));
-    driveFilenameInput.value = getDefaultDiagramFilename();
+    driveModalDesc.textContent = 'Connect your Google Drive to choose your target folder or open diagrams directly from Drive.';
   }
   driveModal.classList.add('open');
   if (driveManager.isConnected()) {
@@ -1244,6 +1364,26 @@ function openDriveModal(mode = 'manage') {
 }
 
 document.getElementById('js-btn-drive').addEventListener('click', () => openDriveModal('manage'));
+cloudSyncBtn.addEventListener('click', () => openDriveModal('manage'));
+diagramTitleInput.addEventListener('input', () => {
+  const cleaned = stripDiagramExtension(diagramTitleInput.value);
+  if (cleaned !== diagramTitle) {
+    diagramTitle = cleaned;
+    downloadLink.download = getFullDiagramFilename();
+    if (container.classList.contains('with-diagram')) {
+      markDiagramDirty();
+    }
+  }
+});
+diagramTitleInput.addEventListener('blur', () => {
+  setDiagramTitle(diagramTitleInput.value, { markDirty: false });
+});
+diagramTitleInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    diagramTitleInput.blur();
+  }
+});
 document.getElementById('js-drive-close').addEventListener('click', () => driveModal.classList.remove('open'));
 driveModal.addEventListener('click', (e) => {
   if (e.target === driveModal) driveModal.classList.remove('open');
@@ -1324,7 +1464,13 @@ driveListEl.addEventListener('click', async (e) => {
   if (openBtn) {
     try {
       const file = await driveManager.downloadFileText(openBtn.dataset.driveOpenFile);
+      activeDriveFileId = file.id;
+      setDiagramTitle(file.name, { markDirty: false });
       await openDiagramContent(file.content, file.name);
+      isDiagramDirty = false;
+      lastDriveSavedAt = Date.now();
+      lastDriveSyncError = null;
+      updateCloudSyncUI();
       driveModal.classList.remove('open');
     } catch (err) {
       showDriveFeedback(err?.message || String(err), true);
@@ -1346,38 +1492,119 @@ async function saveActiveDiagramToDrive({ format = 'source', filename = null, fo
     const finalName = (filename && filename.trim()) || defaultName;
     const mimeType = activeType === 'bpmn' ? 'application/xml' : 'application/json';
     const blob = new Blob([ serialized.payload ], { type: `${mimeType};charset=utf-8` });
-    return driveManager.uploadFile({ blob, filename: finalName, mimeType, folderId: targetFolderId });
+    const uploaded = await driveManager.uploadFile({
+      blob,
+      filename: finalName,
+      mimeType,
+      folderId: targetFolderId,
+      fileId: activeDriveFileId
+    });
+    if (uploaded?.id) {
+      activeDriveFileId = uploaded.id;
+    }
+    return uploaded;
   }
   const { svg } = await getActiveModeler().saveSVG();
-  const baseName = (filename && filename.trim().replace(/\.(svg|png|jpe?g|pdf)$/i, '')) || (
-    activeType === 'story-map' ? 'user-story-map' : activeType === 'flow-diagram' ? 'flow-diagram' : 'bpmn-diagram'
-  );
+  const baseName = (filename && filename.trim().replace(/\.(svg|png|jpe?g|pdf)$/i, '')) || diagramTitle || getDefaultBaseTitle();
   const { blob, filename: outName, mimeType } = await renderDiagramBlob(svg, format, baseName);
   return driveManager.uploadFile({ blob, filename: outName, mimeType, folderId: targetFolderId });
 }
 
-driveSaveBtn.addEventListener('click', async () => {
-  showDriveFeedback('');
+async function syncActiveDiagramToDrive({ reason = 'manual' } = {}) {
+  if (!container.classList.contains('with-diagram')) {
+    throw new Error('No active diagram to save.');
+  }
+  if (!driveManager.isConnected()) {
+    throw new Error('Google Drive is not connected.');
+  }
+  if (isSavingToDrive) {
+    return null;
+  }
+  isSavingToDrive = true;
+  lastDriveSyncError = null;
+  updateCloudSyncUI();
   try {
     const uploaded = await saveActiveDiagramToDrive({
       format: 'source',
-      filename: driveFilenameInput.value.trim() || getDefaultDiagramFilename()
+      filename: getFullDiagramFilename()
     });
-    showDriveFeedback(`Saved "${uploaded.name}" to Google Drive folder "${driveManager.getSelectedFolder().name}".`);
-    await refreshDriveBrowser();
+    isDiagramDirty = false;
+    lastDriveSavedAt = Date.now();
+    lastDriveSyncError = null;
+    if (driveModal.classList.contains('open')) {
+      showDriveFeedback(`Saved "${uploaded.name}" to Google Drive folder "${driveManager.getSelectedFolder().name}".`);
+      refreshDriveBrowser();
+    }
+    return { ...uploaded, reason };
   } catch (err) {
-    showDriveFeedback(err?.message || String(err), true);
+    lastDriveSyncError = err?.message || String(err);
+    if (driveModal.classList.contains('open')) {
+      showDriveFeedback(`Sync failed: ${lastDriveSyncError}`, true);
+    }
+    throw err;
+  } finally {
+    isSavingToDrive = false;
+    updateCloudSyncUI();
   }
+}
+
+saveDriveBtn.addEventListener('click', () => {
+  syncActiveDiagramToDrive({ reason: 'toolbar' }).catch(() => {});
 });
+
+// 60-second dirty-aware auto-save to Google Drive
+const DRIVE_AUTOSAVE_INTERVAL_MS = 60000;
+setInterval(() => {
+  if (!autoSaveEnabled) return;
+  if (!container.classList.contains('with-diagram')) return;
+  if (!driveManager.isConnected()) return;
+  if (!isDiagramDirty || isSavingToDrive) return;
+  syncActiveDiagramToDrive({ reason: 'autosave' }).catch(() => {});
+}, DRIVE_AUTOSAVE_INTERVAL_MS);
+
+function getDriveSyncStatus() {
+  return {
+    state: getCloudSyncState(),
+    connected: driveManager.isConnected(),
+    dirty: isDiagramDirty,
+    saving: isSavingToDrive,
+    autoSaveEnabled,
+    autoSaveIntervalMs: DRIVE_AUTOSAVE_INTERVAL_MS,
+    driveFileId: activeDriveFileId,
+    title: diagramTitle,
+    fullFilename: getFullDiagramFilename(),
+    lastSavedAt: lastDriveSavedAt ? new Date(lastDriveSavedAt).toISOString() : null,
+    lastError: lastDriveSyncError
+  };
+}
 
 const driveController = {
   getStatus: () => driveManager.getStatus(),
   listFolder: (folderId) => driveManager.listFolderContents(folderId || driveManager.getSelectedFolder().id),
   selectFolder: ({ id, name }) => driveManager.setSelectedFolder({ id, name }),
   saveActiveDiagram: (opts) => saveActiveDiagramToDrive(opts),
+  getTitle: () => ({
+    title: diagramTitle,
+    extension: getDiagramExtension(activeType),
+    fullFilename: getFullDiagramFilename(),
+    activeType
+  }),
+  setTitle: (title) => setDiagramTitle(title, { markDirty: true }),
+  syncNow: () => syncActiveDiagramToDrive({ reason: 'webmcp' }),
+  getSyncStatus: () => getDriveSyncStatus(),
+  setAutoSave: (enabled) => {
+    autoSaveEnabled = Boolean(enabled);
+    return getDriveSyncStatus();
+  },
   openDriveFile: async (fileId) => {
     const file = await driveManager.downloadFileText(fileId);
+    activeDriveFileId = file.id;
+    setDiagramTitle(file.name, { markDirty: false });
     await openDiagramContent(file.content, file.name);
+    isDiagramDirty = false;
+    lastDriveSavedAt = Date.now();
+    lastDriveSyncError = null;
+    updateCloudSyncUI();
     return { id: file.id, name: file.name, activeType };
   }
 };
