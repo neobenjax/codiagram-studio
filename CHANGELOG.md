@@ -3,6 +3,14 @@
 All notable changes to **Codiagram Studio** are documented in this file.
 For legacy upstream `bpmn-js` release history, see [`docs/bpmn-js/CHANGELOG.md`](./docs/bpmn-js/CHANGELOG.md).
 
+## [1.3.0] - 2026-12-02
+
+### Added
+
+* **Magnetic Mosaic Grid (All Diagram Types)**: Added a synchronized 20px minor / 100px major background grid across BPMN, User Story Mapping, and Flow Diagrams that pans and zooms smoothly with the viewport (excluded from SVG exports).
+* **Mosaic Edge Snapping**: All diagram elements snap magnetically to 20px grid edges on creation, drag, and resize, plus a toolbar **Snap Grid** button to align existing or imported diagrams onto the grid.
+* **WebMCP**: Added `diagram_get_grid_config` and `diagram_snap_to_grid` tools.
+
 ## [1.2.0] - 2026-12-02
 
 ### Added

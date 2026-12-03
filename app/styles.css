@@ -26,6 +26,16 @@ html, body {
   background: #ffffff;
 }
 
+#js-canvas {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
+    linear-gradient(to right, rgba(100, 116, 139, 0.32) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(100, 116, 139, 0.32) 1px, transparent 1px);
+  background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+}
+
 .content:not(.with-diagram) .canvas {
   display: none;
 }

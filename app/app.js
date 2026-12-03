@@ -24,8 +24,64 @@ const typeModalTitle = document.getElementById('js-type-modal-title');
 const typeModalDesc = document.getElementById('js-type-modal-desc');
 const exportModal = document.getElementById('js-export-modal');
 
+const MOSAIC_GRID_SIZE = 20;
+
+function snapCoord(val) {
+  return Math.round(Number(val || 0) / MOSAIC_GRID_SIZE) * MOSAIC_GRID_SIZE;
+}
+
+function MosaicGridExtension(eventBus, gridSnapping, canvas) {
+  if (gridSnapping && typeof gridSnapping.setActive === 'function') {
+    gridSnapping.setActive(true);
+    gridSnapping.getGridSpacing = () => MOSAIC_GRID_SIZE;
+    gridSnapping.snapValue = (value, options = {}) => {
+      const offset = options.offset || 0;
+      let snapped = Math.round((value - offset) / MOSAIC_GRID_SIZE) * MOSAIC_GRID_SIZE + offset;
+      if (typeof options.min === 'number' && snapped < options.min) {
+        snapped = Math.ceil((options.min - offset) / MOSAIC_GRID_SIZE) * MOSAIC_GRID_SIZE + offset;
+      }
+      if (typeof options.max === 'number' && snapped > options.max) {
+        snapped = Math.floor((options.max - offset) / MOSAIC_GRID_SIZE) * MOSAIC_GRID_SIZE + offset;
+      }
+      return snapped;
+    };
+  }
+
+  // Enforce edge-to-edge (top-left) mosaic snapping on all BPMN shapes
+  eventBus.on([ 'create.init', 'shape.move.init', 'resize.init' ], 1500, (event) => {
+    if (!event.context) return;
+    if (!event.context.gridSnappingContext) {
+      event.context.gridSnappingContext = {};
+    }
+    event.context.gridSnappingContext.snapLocation = 'top-left';
+  });
+
+  // Synchronize CSS mosaic grid background with BPMN canvas viewbox
+  const syncBpmnGrid = () => {
+    const vb = canvas.viewbox();
+    if (!vb || !Number.isFinite(vb.scale) || vb.scale <= 0) return;
+    const minor = MOSAIC_GRID_SIZE * vb.scale;
+    const major = minor * 5;
+    const ox = `${-(vb.x || 0) * vb.scale}px`;
+    const oy = `${-(vb.y || 0) * vb.scale}px`;
+    bpmnCanvasEl.style.backgroundSize = `${minor}px ${minor}px, ${minor}px ${minor}px, ${major}px ${major}px, ${major}px ${major}px`;
+    bpmnCanvasEl.style.backgroundPosition = `${ox} ${oy}, ${ox} ${oy}, ${ox} ${oy}, ${ox} ${oy}`;
+  };
+
+  eventBus.on('canvas.viewbox.changed', syncBpmnGrid);
+  eventBus.on('import.done', syncBpmnGrid);
+}
+
+MosaicGridExtension.$inject = [ 'eventBus', 'gridSnapping', 'canvas' ];
+
+const mosaicGridModule = {
+  __init__: [ 'mosaicGridExtension' ],
+  mosaicGridExtension: [ 'type', MosaicGridExtension ]
+};
+
 const bpmnModeler = new BpmnModeler({
-  container: bpmnCanvasEl
+  container: bpmnCanvasEl,
+  additionalModules: [ mosaicGridModule ]
 });
 
 const storyMapModeler = new StoryMapModeler({
@@ -332,9 +388,39 @@ document.getElementById('js-open-diagram').addEventListener('click', () => openT
 document.getElementById('js-error-open').addEventListener('click', () => openTypeModal('open'));
 document.getElementById('js-btn-open').addEventListener('click', () => openTypeModal('open'));
 
+function snapActiveDiagramToGrid() {
+  if (!container.classList.contains('with-diagram')) {
+    return { gridSize: MOSAIC_GRID_SIZE, snappedCount: 0, activeType };
+  }
+  if (activeType === 'story-map') {
+    return { ...storyMapModeler.snapAllToGrid(), activeType };
+  }
+  if (activeType === 'flow-diagram') {
+    return { ...flowModeler.snapAllToGrid(), activeType };
+  }
+  const elementRegistry = bpmnModeler.get('elementRegistry');
+  const modeling = bpmnModeler.get('modeling');
+  const shapes = elementRegistry.filter((el) =>
+    el && !el.waypoints && el.parent && el.type !== 'label' && typeof el.x === 'number' && typeof el.y === 'number'
+  );
+  let snappedCount = 0;
+  for (const shape of shapes) {
+    const nx = snapCoord(shape.x);
+    const ny = snapCoord(shape.y);
+    const dx = nx - shape.x;
+    const dy = ny - shape.y;
+    if (dx !== 0 || dy !== 0) {
+      modeling.moveElements([ shape ], { x: dx, y: dy });
+      snappedCount++;
+    }
+  }
+  return { gridSize: MOSAIC_GRID_SIZE, snappedCount, activeType: 'bpmn' };
+}
+
 document.getElementById('js-btn-undo').addEventListener('click', () => getActiveModeler().get('commandStack').undo());
 document.getElementById('js-btn-redo').addEventListener('click', () => getActiveModeler().get('commandStack').redo());
 document.getElementById('js-btn-fit').addEventListener('click', () => getActiveModeler().get('canvas').zoom('fit-viewport'));
+document.getElementById('js-btn-snap-grid').addEventListener('click', () => snapActiveDiagramToGrid());
 
 document.getElementById('js-btn-shortcuts').addEventListener('click', () => shortcutsModal.classList.add('open'));
 document.getElementById('js-shortcuts-close').addEventListener('click', () => shortcutsModal.classList.remove('open'));
@@ -705,6 +791,13 @@ if (urlSession) {
 const diagramController = {
   getActiveType: () => activeType,
   isDiagramActive: () => container.classList.contains('with-diagram'),
+  getGridConfig: () => ({
+    enabled: true,
+    gridSize: MOSAIC_GRID_SIZE,
+    snapMode: 'mosaic-edges',
+    activeType
+  }),
+  snapToGrid: () => snapActiveDiagramToGrid(),
   getAvailableTypes: () => [
     { id: 'bpmn', label: 'BPMN Diagram', enabled: true, toolPrefix: 'bpmn_*' },
     { id: 'story-map', label: 'User Story Mapping', enabled: true, toolPrefix: 'usm_*' },

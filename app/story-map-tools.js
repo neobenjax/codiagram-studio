@@ -73,6 +73,38 @@ export function registerCoreDiagramTools(controller = {}) {
     }
   });
 
+  reg({
+    name: 'diagram_get_grid_config',
+    description: 'Get the magnetic mosaic background grid configuration (gridSize in px, snapMode, activeType) enforced across all diagram types.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+    execute: async () => {
+      const cfg = controller.getGridConfig
+        ? controller.getGridConfig()
+        : { enabled: true, gridSize: 20, snapMode: 'mosaic-edges', activeType: controller.getActiveType?.() || 'bpmn' };
+      return {
+        content: [ { type: 'text', text: JSON.stringify(cfg, null, 2) } ],
+        structuredContent: cfg
+      };
+    }
+  });
+
+  reg({
+    name: 'diagram_snap_to_grid',
+    description: 'Snap all elements in the currently active diagram (BPMN, User Story Map, or Flow Diagram) magnetically to the 20px mosaic grid edges.',
+    inputSchema: { type: 'object', properties: {} },
+    execute: async () => {
+      if (!controller.snapToGrid) {
+        throw new Error('Grid snapping controller not mounted');
+      }
+      const res = controller.snapToGrid();
+      return {
+        content: [ { type: 'text', text: `Snapped ${res.snappedCount} element(s) to the ${res.gridSize}px mosaic grid (${res.activeType}).` } ],
+        structuredContent: res
+      };
+    }
+  });
+
   return registered;
 }
 
