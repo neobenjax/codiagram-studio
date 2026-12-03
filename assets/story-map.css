@@ -165,8 +165,13 @@
   cursor: pointer;
 }
 
-.usm-context-pad button:hover {
+.usm-context-pad button:hover:not(:disabled) {
   background: #e2e8f0;
+}
+
+.usm-context-pad button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
 }
 
 .usm-inline-editor {

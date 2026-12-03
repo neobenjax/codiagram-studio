@@ -201,7 +201,7 @@ export function registerStoryMapTools(getStoryMapModeler, options = {}) {
 
   reg({
     name: 'usm_add_activity',
-    description: 'Add a Level 1 Activity card to the User Story Map backbone.',
+    description: 'Add a Level 1 Activity card to the User Story Map backbone. Activities define vertical column lanes covering their child Steps and Stories, and can span multiple parallel step columns via usm_resize_activity.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -217,6 +217,50 @@ export function registerStoryMapTools(getStoryMapModeler, options = {}) {
       return {
         content: [ { type: 'text', text: `Added Activity "${card.text}" (${card.id})` } ],
         structuredContent: card
+      };
+    }
+  });
+
+  reg({
+    name: 'usm_resize_activity',
+    description: 'Enlarge or shrink an Activity card width in fixed step-column increments (1 step = 180px, 2 parallel steps = 380px including 20px gap, etc.). Enforces that an Activity cannot shrink smaller than its current number of child Steps, and automatically shifts neighboring Activity columns.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        activityId: { type: 'string', description: 'ID of the Level 1 Activity card to resize' },
+        columnSpan: { type: 'number', description: 'Exact target number of step columns (integer >= child step count)' },
+        delta: { type: 'number', description: 'Relative change in step columns (+1 to grow, -1 to shrink) when columnSpan is omitted' }
+      },
+      required: [ 'activityId' ]
+    },
+    execute: async ({ activityId, columnSpan, delta }) => {
+      const m = await ensureActive();
+      const res = m.resizeActivity(activityId, { columnSpan, delta });
+      return {
+        content: [ { type: 'text', text: `Resized Activity "${res.text}" to span ${res.columnSpan} step column(s) (width: ${res.width}px, min: ${res.minSpan})` } ],
+        structuredContent: res
+      };
+    }
+  });
+
+  reg({
+    name: 'usm_move_activity_column',
+    description: 'Move or swap an Activity column (along with ALL its child Steps and child Stories) left, right, or to a 0-based targetIndex — behaving like spreadsheet column swapping (e.g., swapping Column B and Column C).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        activityId: { type: 'string', description: 'ID of the Level 1 Activity card to move/swap' },
+        direction: { type: 'string', enum: [ 'left', 'right' ], description: 'Swap one column left or right' },
+        targetIndex: { type: 'number', description: '0-based target column index (used when direction is omitted)' }
+      },
+      required: [ 'activityId' ]
+    },
+    execute: async ({ activityId, direction, targetIndex }) => {
+      const m = await ensureActive();
+      const res = m.moveActivityColumn(activityId, { direction, targetIndex });
+      return {
+        content: [ { type: 'text', text: res.moved ? `Moved Activity column ${activityId} from index ${res.fromIndex} to ${res.toIndex} with all child Steps and Stories.` : `Activity column ${activityId} is already at the boundary.` } ],
+        structuredContent: res
       };
     }
   });
