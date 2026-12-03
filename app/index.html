@@ -198,30 +198,88 @@
     </div>
   </div>
 
-  <!-- Export As Modal -->
+  <!-- Export Preview Studio Modal -->
   <div class="modal-backdrop" id="js-export-modal">
-    <div class="modal">
+    <div class="modal modal-export-preview">
       <div class="modal-header">
-        <h2>Export Diagram As</h2>
+        <h2>Export Preview &amp; Presentation Studio</h2>
         <button type="button" class="btn btn-sm" id="js-export-close">&times;</button>
       </div>
-      <p class="modal-desc">Select destination and output format for the current diagram:</p>
-      <div class="export-dest-row">
-        <label class="collab-toggle">
-          <input type="radio" name="export-dest" value="local" id="js-export-dest-local" checked />
-          <span>Local Computer</span>
-        </label>
-        <label class="collab-toggle">
-          <input type="radio" name="export-dest" value="drive" id="js-export-dest-drive" />
-          <span>Google Drive (<span id="js-export-drive-folder-label">My Drive</span>)</span>
-        </label>
-        <button type="button" class="btn btn-sm" id="js-export-choose-folder">Choose Folder</button>
-      </div>
-      <div class="export-grid">
-        <button type="button" class="btn btn-primary" data-export-format="png">Export PNG</button>
-        <button type="button" class="btn btn-primary" data-export-format="jpg">Export JPG</button>
-        <button type="button" class="btn btn-primary" data-export-format="pdf">Export PDF</button>
-        <button type="button" class="btn" data-export-format="svg">Export SVG</button>
+      <div class="export-studio-grid">
+        <!-- Left: Live Preview Canvas -->
+        <div class="export-preview-pane">
+          <div class="export-preview-bar">
+            <span class="export-preview-badge" id="js-export-preview-badge">PNG · Transparent Background</span>
+            <span class="export-preview-dims" id="js-export-preview-dims"></span>
+          </div>
+          <div class="export-preview-stage checkerboard" id="js-export-preview-stage">
+            <img id="js-export-preview-img" alt="Export live preview" />
+          </div>
+        </div>
+
+        <!-- Right: Format, Theme/Layout & Destination Controls -->
+        <div class="export-controls-pane">
+          <div class="export-control-group">
+            <label class="collab-label">File Format</label>
+            <div class="export-format-pills" id="js-export-format-pills">
+              <button type="button" class="btn btn-sm active" data-export-format="png">PNG (No BG)</button>
+              <button type="button" class="btn btn-sm" data-export-format="jpg">JPEG (White BG)</button>
+              <button type="button" class="btn btn-sm" data-export-format="svg">SVG (Vector)</button>
+              <button type="button" class="btn btn-sm" data-export-format="pdf">PDF</button>
+            </div>
+          </div>
+
+          <div class="export-control-group">
+            <label class="collab-label">Filename</label>
+            <input type="text" class="input" id="js-export-filename" placeholder="diagram" />
+          </div>
+
+          <div class="export-control-group export-enhance-box">
+            <label class="collab-toggle">
+              <input type="checkbox" id="js-export-enhance-toggle" />
+              <span><strong>Enhance with Theme &amp; Custom Layout</strong> (uncheck to export as-is)</span>
+            </label>
+
+            <div class="export-enhance-options hidden" id="js-export-enhance-options">
+              <label class="collab-label">Presentation Theme</label>
+              <div class="export-theme-grid" id="js-export-theme-grid"></div>
+
+              <label class="collab-label">Layout &amp; Orientation</label>
+              <select class="input" id="js-export-layout-select"></select>
+
+              <label class="collab-toggle">
+                <input type="checkbox" id="js-export-header-toggle" checked />
+                <span>Include Heading Banner</span>
+              </label>
+              <input type="text" class="input" id="js-export-title-input" placeholder="Diagram Title" />
+
+              <label class="collab-toggle">
+                <input type="checkbox" id="js-export-fix-labels-toggle" checked />
+                <span>Fix text &amp; label positioning (add readability halos &amp; prevent clipping)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="export-control-group">
+            <label class="collab-label">Save Destination</label>
+            <div class="export-dest-row">
+              <label class="collab-toggle">
+                <input type="radio" name="export-dest" value="local" id="js-export-dest-local" checked />
+                <span>Local Folder</span>
+              </label>
+              <label class="collab-toggle">
+                <input type="radio" name="export-dest" value="drive" id="js-export-dest-drive" />
+                <span>Google Drive (<span id="js-export-drive-folder-label">My Drive</span>)</span>
+              </label>
+              <button type="button" class="btn btn-sm" id="js-export-choose-folder">Choose Folder</button>
+            </div>
+          </div>
+
+          <div class="export-actions-footer">
+            <button type="button" class="btn" id="js-export-cancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="js-export-confirm">Export &amp; Save</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

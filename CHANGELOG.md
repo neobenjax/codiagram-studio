@@ -3,6 +3,15 @@
 All notable changes to **Codiagram Studio** are documented in this file.
 For legacy upstream `bpmn-js` release history, see [`docs/bpmn-js/CHANGELOG.md`](./docs/bpmn-js/CHANGELOG.md).
 
+## [1.5.0] - 2026-12-02
+
+### Added
+
+* **Export Preview & Presentation Studio**: Converted the Export modal into an interactive two-pane live preview screen supporting **PNG (transparent background)** with checkerboard transparency preview, **JPEG (white background)**, **SVG (scalable vector)**, and **PDF**.
+* **Opt-In Themes & Custom Layouts**: Added 5 curated presentation themes (*Executive Slate*, *Ocean Breeze*, *Warm Terracotta*, *Dark Presentation*, *Minimalist Blueprint*), 4 layout/orientation presets (*Clean Auto-Fit*, *Slide Deck 16:9 Landscape*, *Report Page Portrait*, *Compact Card*), optional heading banners with diagram-type badges, and a text/label readability enhancer (halos + overflow protection). Users can opt out at any time to export the diagram as-is.
+* **Local & Google Drive Export Destination**: Seamlessly integrated with Google Drive so users can save any exported format either locally or directly into their chosen Google Drive folder.
+* **WebMCP**: Added `export_list_themes` and `export_diagram` tools.
+
 ## [1.4.0] - 2026-12-02
 
 ### Added
