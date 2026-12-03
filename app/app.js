@@ -84,6 +84,7 @@ async function openBpmnDiagram(xml) {
     const { warnings } = await bpmnModeler.importXML(xml);
     lastWarnings = warnings || [];
     setDiagramActive();
+    bpmnModeler.get('canvas').resized();
     bpmnModeler.get('canvas').zoom('fit-viewport');
 
     if (lastWarnings.length > 0) {
@@ -137,6 +138,7 @@ async function createNewDiagram(type = activeType) {
     lastWarnings = [];
     warningsBanner.classList.remove('visible');
     setDiagramActive();
+    if (type === 'bpmn') bpmnModeler.get('canvas').resized();
     getActiveModeler().get('canvas').zoom('fit-viewport');
     await updateDownloadLinks();
     collabManager?.recordLocalChange({ summary: `Created new ${type}` });
