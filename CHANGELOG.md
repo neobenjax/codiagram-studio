@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to **Codiagram Studio** are documented in this file.
+For legacy upstream `bpmn-js` release history, see [`docs/bpmn-js/CHANGELOG.md`](./docs/bpmn-js/CHANGELOG.md).
+
+## [1.0.1] - 2026-12-02
+
+### Fixed
+
+* **User Story Mapping**: Prevent selecting the same color on different hierarchy levels (Activities, Steps, Details). Once a color is assigned to a level, it is visually disabled and blocked for all other levels in both the UI and `usm_set_level_color` WebMCP tool.
+
+## [1.0.0] - 2026-12-02
+
+### Changed
+
+* **Documentation & Branding**: Organized legacy `bpmn.io` docs under `docs/bpmn-js/` and transitioned repository branding to **Codiagram Studio** (PR #4).
+
+### Fixed
+
+* **Intro Screen & Types**: Hid the BPMN.io watermark on the intro screen, fixed `bio-dts` type generation, and prevented CI failures when `CODECOV_TOKEN` is absent (PR #3).
+* **Inline Editing**: Preserved SVG DOM on selection so double-click inline editing works across all layers, and added an Edit button to the context pad.
+
+## [0.5.0] - 2026-12-02
+
+### Added
+
+* **Collaboration Tunnel & Version History**: Added real-time multi-tab (`BroadcastChannel`), cross-machine P2P WebRTC (`PeerJS`), and optional WebSocket relay collaboration with Google Docs-style Version History, one-click Restore, and `collab_*` WebMCP tools.
+
+## [0.4.0] - 2026-12-02
+
+### Added
+
+* **Flow Diagram Engine**: Added `lib/flow-diagram/` with Start/End Terminator, Process, Decision, I/O, Subprocess, Database, and Document shapes, labeled connectors, sample diagram, `.flow.json` support, and `flow_*` WebMCP tools.
+
+## [0.3.0] - 2026-12-02
+
+### Added
+
+* **User Story Mapping Engine**: Added `lib/story-map/` with 3-level Agile story maps (Activities, Steps, Details), fixed horizontal level colors, Miro-style frames/sticky notes, release slices, diagram-type branching modal, Export As (PNG/JPG/PDF/SVG), `.storymap.json` format, and `usm_*` WebMCP tools.
+
+## [0.2.0] - 2026-11-26
+
+### Added
+
+* **Self-Bootstrap WebMCP Bridge**: Added self-bootstrap CLI mode and SHA-256 verification for `webmcp-bridge` (PR #2).
+* **Modular WebMCP Bridge**: Extracted modular `webmcp-bridge` with local WebSocket pairing (PR #1).
+
+## [0.1.0] - 2026-11-26
+
+### Added
+
+* **Initial Studio & WebMCP Companion**: Created `demo.bpmn.io` replica web app, initial `bpmn_*` WebMCP tools, Remote Agent Copilot integration, and GitHub Pages deployment workflow.

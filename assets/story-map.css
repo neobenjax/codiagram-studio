@@ -53,13 +53,29 @@
   transition: transform 0.12s ease;
 }
 
-.usm-swatch:hover {
+.usm-swatch:hover:not(:disabled) {
   transform: scale(1.15);
 }
 
 .usm-swatch.active {
   outline: 2px solid #0f172a;
   outline-offset: 1px;
+}
+
+.usm-swatch.blocked,
+.usm-swatch:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+  position: relative;
+}
+
+.usm-swatch.blocked::after,
+.usm-swatch:disabled::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  background: linear-gradient(135deg, transparent 43%, #334155 43%, #334155 57%, transparent 57%);
+  pointer-events: none;
 }
 
 .usm-palette {

@@ -148,7 +148,7 @@ export function registerStoryMapTools(getStoryMapModeler, options = {}) {
 
   reg({
     name: 'usm_set_level_color',
-    description: 'Set the fixed horizontal color for all elements in a User Story Map hierarchy level (activity, step, or detail).',
+    description: 'Set the fixed horizontal color for all elements in a User Story Map hierarchy level (activity, step, or detail). Each level must have a unique color; selecting a color already used by another level is blocked.',
     inputSchema: {
       type: 'object',
       properties: {
