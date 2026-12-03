@@ -281,6 +281,35 @@
               <label class="collab-label">Presentation Theme</label>
               <div class="export-theme-grid" id="js-export-theme-grid"></div>
 
+              <div class="export-custom-colors" id="js-export-custom-colors">
+                <div class="export-custom-colors-header">
+                  <label class="collab-label">Custom Color Configuration</label>
+                  <button type="button" class="btn btn-sm" id="js-export-colors-reset" title="Reset colors to selected theme">Reset</button>
+                </div>
+                <div class="export-color-grid">
+                  <label class="export-color-item">
+                    <input type="color" id="js-export-color-canvas" value="#f8fafc" />
+                    <span>Canvas</span>
+                  </label>
+                  <label class="export-color-item">
+                    <input type="color" id="js-export-color-header" value="#0f172a" />
+                    <span>Header</span>
+                  </label>
+                  <label class="export-color-item">
+                    <input type="color" id="js-export-color-node" value="#ffffff" />
+                    <span>Nodes</span>
+                  </label>
+                  <label class="export-color-item">
+                    <input type="color" id="js-export-color-border" value="#334155" />
+                    <span>Borders</span>
+                  </label>
+                  <label class="export-color-item">
+                    <input type="color" id="js-export-color-text" value="#0f172a" />
+                    <span>Text</span>
+                  </label>
+                </div>
+              </div>
+
               <label class="collab-label">Layout &amp; Orientation</label>
               <select class="input" id="js-export-layout-select"></select>
 
@@ -308,7 +337,6 @@
                 <input type="radio" name="export-dest" value="drive" id="js-export-dest-drive" />
                 <span>Google Drive (<span id="js-export-drive-folder-label">My Drive</span>)</span>
               </label>
-              <button type="button" class="btn btn-sm" id="js-export-choose-folder">Choose Folder</button>
             </div>
           </div>
 

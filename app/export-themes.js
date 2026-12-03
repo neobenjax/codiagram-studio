@@ -100,6 +100,101 @@ export const EXPORT_THEMES = [
     haloColor: '#eef2ff',
     frameBorder: '#c7d2fe',
     isDark: false
+  },
+  {
+    id: 'forest-emerald',
+    name: 'Forest Emerald',
+    description: 'Calm pine & emerald greens tailored for strategy & roadmap decks',
+    swatches: [ '#064e3b', '#10b981', '#ecfdf5' ],
+    canvasBg: '#ecfdf5',
+    headerBg: '#064e3b',
+    headerText: '#ecfdf5',
+    badgeBg: '#10b981',
+    badgeText: '#022c22',
+    accentStroke: '#047857',
+    nodeFill: '#ffffff',
+    nodeStroke: '#059669',
+    connectorStroke: '#065f46',
+    textColor: '#064e3b',
+    haloColor: '#ecfdf5',
+    frameBorder: '#a7f3d0',
+    isDark: false
+  },
+  {
+    id: 'royal-violet',
+    name: 'Royal Violet',
+    description: 'Modern purple & plum accents for product & UX storytelling',
+    swatches: [ '#4c1d95', '#8b5cf6', '#f5f3ff' ],
+    canvasBg: '#f5f3ff',
+    headerBg: '#4c1d95',
+    headerText: '#ffffff',
+    badgeBg: '#8b5cf6',
+    badgeText: '#ffffff',
+    accentStroke: '#6d28d9',
+    nodeFill: '#ffffff',
+    nodeStroke: '#7c3aed',
+    connectorStroke: '#5b21b6',
+    textColor: '#2e1065',
+    haloColor: '#f5f3ff',
+    frameBorder: '#ddd6fe',
+    isDark: false
+  },
+  {
+    id: 'nordic-frost',
+    name: 'Nordic Frost',
+    description: 'Airy steel-blue & graphite minimalism with crisp legibility',
+    swatches: [ '#1e293b', '#64748b', '#f1f5f9' ],
+    canvasBg: '#f1f5f9',
+    headerBg: '#1e293b',
+    headerText: '#f8fafc',
+    badgeBg: '#64748b',
+    badgeText: '#ffffff',
+    accentStroke: '#334155',
+    nodeFill: '#ffffff',
+    nodeStroke: '#475569',
+    connectorStroke: '#334155',
+    textColor: '#0f172a',
+    haloColor: '#f1f5f9',
+    frameBorder: '#cbd5e1',
+    isDark: false
+  },
+  {
+    id: 'monochrome-editorial',
+    name: 'Monochrome Editorial',
+    description: 'High-contrast ink & paper look for specs, RFCs, and printouts',
+    swatches: [ '#111827', '#52525b', '#ffffff' ],
+    canvasBg: '#ffffff',
+    headerBg: '#111827',
+    headerText: '#ffffff',
+    badgeBg: '#3f3f46',
+    badgeText: '#ffffff',
+    accentStroke: '#18181b',
+    nodeFill: '#ffffff',
+    nodeStroke: '#27272a',
+    connectorStroke: '#3f3f46',
+    textColor: '#111827',
+    haloColor: '#ffffff',
+    frameBorder: '#d4d4d8',
+    isDark: false
+  },
+  {
+    id: 'sunset-coral',
+    name: 'Sunset Coral',
+    description: 'Energetic rose & coral palette for design reviews and pitches',
+    swatches: [ '#881337', '#f43f5e', '#fff1f2' ],
+    canvasBg: '#fff1f2',
+    headerBg: '#881337',
+    headerText: '#fff1f2',
+    badgeBg: '#f43f5e',
+    badgeText: '#ffffff',
+    accentStroke: '#be123c',
+    nodeFill: '#ffffff',
+    nodeStroke: '#e11d48',
+    connectorStroke: '#9f1239',
+    textColor: '#4c0519',
+    haloColor: '#fff1f2',
+    frameBorder: '#fecdd3',
+    isDark: false
   }
 ];
 
@@ -194,7 +289,8 @@ export function enhanceSvgForExport(rawSvg, {
   layoutId = 'standard',
   includeHeader = true,
   title = '',
-  fixLabels = true
+  fixLabels = true,
+  customColors = null
 } = {}) {
   if (typeof DOMParser === 'undefined') {
     return rawSvg;
@@ -235,7 +331,21 @@ export function enhanceSvgForExport(rawSvg, {
   }
 
   // Opt-in Presentation Theme & Custom Layout
-  const theme = getExportTheme(themeId);
+  const baseTheme = getExportTheme(themeId);
+  const theme = customColors && typeof customColors === 'object'
+    ? {
+      ...baseTheme,
+      ...(customColors.canvasBg ? { canvasBg: customColors.canvasBg, haloColor: customColors.canvasBg } : {}),
+      ...(customColors.headerBg ? { headerBg: customColors.headerBg, badgeBg: customColors.headerBg } : {}),
+      ...(customColors.nodeFill ? { nodeFill: customColors.nodeFill } : {}),
+      ...(customColors.borderStroke ? {
+        nodeStroke: customColors.borderStroke,
+        connectorStroke: customColors.borderStroke,
+        accentStroke: customColors.borderStroke
+      } : {}),
+      ...(customColors.textColor ? { textColor: customColors.textColor } : {})
+    }
+    : baseTheme;
   const layout = getExportLayout(layoutId);
   const wantTransparentPng = fmt === 'png';
 

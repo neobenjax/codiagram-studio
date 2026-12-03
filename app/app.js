@@ -3,7 +3,7 @@ import { onToolExecuted } from './webmcp-bridge/browser/webmcp-polyfill.js';
 import { registerAllTools } from './all-tools.js';
 import { SAMPLE_DIAGRAM_XML } from './sample-diagram.js';
 import { exportDiagramAs, renderDiagramBlob, generateExportPreviewDataUrl } from './export-utils.js';
-import { EXPORT_THEMES, EXPORT_LAYOUTS, enhanceSvgForExport, getDefaultExportTitle } from './export-themes.js';
+import { EXPORT_THEMES, EXPORT_LAYOUTS, getExportTheme, enhanceSvgForExport, getDefaultExportTitle } from './export-themes.js';
 import { CollaborationManager } from './collaboration.js';
 import { GoogleDriveManager } from './google-drive.js';
 
@@ -515,11 +515,29 @@ const exportState = {
   format: 'png',
   enhance: false,
   themeId: EXPORT_THEMES[0].id,
+  customColors: null,
   layoutId: EXPORT_LAYOUTS[0].id,
   includeHeader: true,
   fixLabels: true,
   rawSvg: ''
 };
+
+const exportColorCanvasInput = document.getElementById('js-export-color-canvas');
+const exportColorHeaderInput = document.getElementById('js-export-color-header');
+const exportColorNodeInput = document.getElementById('js-export-color-node');
+const exportColorBorderInput = document.getElementById('js-export-color-border');
+const exportColorTextInput = document.getElementById('js-export-color-text');
+const exportColorsResetBtn = document.getElementById('js-export-colors-reset');
+
+function syncExportColorInputsFromTheme(themeId = exportState.themeId) {
+  const t = getExportTheme(themeId);
+  exportColorCanvasInput.value = t.canvasBg;
+  exportColorHeaderInput.value = t.headerBg;
+  exportColorNodeInput.value = t.nodeFill;
+  exportColorBorderInput.value = t.nodeStroke;
+  exportColorTextInput.value = t.textColor;
+}
+syncExportColorInputsFromTheme(exportState.themeId);
 
 // Populate Theme Sample Cards & Layout Dropdown
 exportThemeGrid.innerHTML = EXPORT_THEMES.map((t) => `
@@ -555,6 +573,7 @@ function buildExportSvgFromRaw(rawSvg, opts = {}) {
     diagramType: activeType,
     enhance: typeof opts.enhance === 'boolean' ? opts.enhance : exportState.enhance,
     themeId: opts.themeId || exportState.themeId,
+    customColors: opts.customColors !== undefined ? opts.customColors : exportState.customColors,
     layoutId: opts.layoutId || exportState.layoutId,
     includeHeader: typeof opts.includeHeader === 'boolean' ? opts.includeHeader : exportState.includeHeader,
     title: opts.title !== undefined ? opts.title : exportTitleInput.value,
@@ -611,6 +630,7 @@ async function executeDiagramExport(opts = {}) {
     format,
     enhance: typeof opts.enhance === 'boolean' ? opts.enhance : exportState.enhance,
     themeId: opts.themeId || exportState.themeId,
+    customColors: opts.customColors !== undefined ? opts.customColors : exportState.customColors,
     layoutId: opts.layoutId || exportState.layoutId,
     includeHeader: typeof opts.includeHeader === 'boolean' ? opts.includeHeader : exportState.includeHeader,
     title: opts.title !== undefined ? opts.title : exportTitleInput.value,
@@ -620,7 +640,14 @@ async function executeDiagramExport(opts = {}) {
   if (destination === 'drive') {
     if (!driveManager.isConnected()) {
       openDriveModal('manage');
-      showDriveFeedback('Connect Google Drive first to export into your Drive folder.', true);
+      showDriveFeedback('Connect your Google Drive account, then close this dialog to return to Export Preview.');
+      if (opts.source === 'webmcp') {
+        return {
+          requiresUserAction: true,
+          destination: 'drive',
+          message: 'Google Drive is not connected. I opened the Google Drive dialog in the foreground — please pause and ask the user to manually sign in to Google Drive (OAuth sign-in is a sensitive step), close the dialog, and then re-run export_diagram.'
+        };
+      }
       throw new Error('Google Drive is not connected.');
     }
     const { blob, filename, mimeType } = await renderDiagramBlob(processedSvg, format, baseName, {
@@ -669,9 +696,38 @@ exportThemeGrid.addEventListener('click', (e) => {
   const card = e.target.closest('[data-theme-id]');
   if (!card) return;
   exportState.themeId = card.dataset.themeId;
+  exportState.customColors = null;
+  syncExportColorInputsFromTheme(exportState.themeId);
   exportThemeGrid.querySelectorAll('.export-theme-card').forEach((c) => {
     c.classList.toggle('active', c === card);
   });
+  updateExportPreview();
+});
+
+const handleExportCustomColorChange = debounce(() => {
+  exportState.customColors = {
+    canvasBg: exportColorCanvasInput.value,
+    headerBg: exportColorHeaderInput.value,
+    nodeFill: exportColorNodeInput.value,
+    borderStroke: exportColorBorderInput.value,
+    textColor: exportColorTextInput.value
+  };
+  updateExportPreview();
+}, 80);
+
+[
+  exportColorCanvasInput,
+  exportColorHeaderInput,
+  exportColorNodeInput,
+  exportColorBorderInput,
+  exportColorTextInput
+].forEach((inputEl) => {
+  inputEl.addEventListener('input', handleExportCustomColorChange);
+});
+
+exportColorsResetBtn.addEventListener('click', () => {
+  exportState.customColors = null;
+  syncExportColorInputsFromTheme(exportState.themeId);
   updateExportPreview();
 });
 
@@ -692,9 +748,11 @@ exportFixLabelsToggle.addEventListener('change', () => {
   updateExportPreview();
 });
 
-document.getElementById('js-export-choose-folder').addEventListener('click', () => {
-  exportDestDrive.checked = true;
-  openDriveModal('pick-folder');
+exportDestDrive.addEventListener('change', () => {
+  if (exportDestDrive.checked && !driveManager.isConnected()) {
+    openDriveModal('manage');
+    showDriveFeedback('Connect your Google Drive account, then close this dialog to return to Export Preview.');
+  }
 });
 
 document.getElementById('js-export-confirm').addEventListener('click', async () => {
@@ -788,9 +846,13 @@ document.getElementById('js-warnings-close').addEventListener('click', () => {
   warningsBanner.classList.remove('visible');
 });
 
-// Global shortcuts Ctrl/Cmd+O, Ctrl/Cmd+S (Drive sync), Ctrl/Cmd+Shift+S (Download), and Escape to close open modals
+// Global shortcuts Ctrl/Cmd+O, Ctrl/Cmd+S (Drive sync), Ctrl/Cmd+Shift+S (Download), and Escape to close topmost open modal
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (driveModal.classList.contains('open')) {
+      driveModal.classList.remove('open');
+      return;
+    }
     document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
     return;
   }
