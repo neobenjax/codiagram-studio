@@ -856,16 +856,18 @@ const collabManager = new CollaborationManager({
     if (document.activeElement !== collabNameInput) {
       collabNameInput.value = collabManager.getPeerName();
     }
+    const selfPeerId = collabManager.getPeerId();
     collabPeersList.innerHTML = peers.map((p) => {
+      const isSelf = Boolean(p.isSelf && p.id === selfPeerId);
       const isMuted = mutedSet.has(p.id);
-      const cursorBtn = (!p.isSelf && p.kind !== 'agent')
+      const cursorBtn = (!isSelf && p.kind !== 'agent')
         ? `<button type="button" class="btn btn-sm" data-toggle-peer-cursor="${escapeHtml(p.id)}" title="${isMuted ? 'Show this peer cursor' : 'Hide this peer cursor'}">${isMuted ? 'Show Cursor' : 'Hide Cursor'}</button>`
         : '';
       return `
       <li class="collab-peer">
         <span class="collab-peer-identity">
           <span class="collab-peer-dot" style="background:${p.color || '#6366f1'};"></span>
-          <span>${escapeHtml(p.name)}${p.isSelf ? ' (You)' : ''}</span>
+          <span>${escapeHtml(p.name)}${isSelf ? ' (You)' : ''}</span>
         </span>
         <span class="collab-peer-actions">
           ${cursorBtn}
@@ -1087,6 +1089,15 @@ function getDefaultDiagramFilename() {
   return 'diagram.bpmn';
 }
 
+// Cleanly broadcast peer departure when closing or reloading the tab
+const handleCollabUnload = () => {
+  if (collabManager.getSessionId()) {
+    collabManager.leaveSession();
+  }
+};
+window.addEventListener('pagehide', handleCollabUnload);
+window.addEventListener('beforeunload', handleCollabUnload);
+
 const driveManager = new GoogleDriveManager({
   onStatusChange: (status) => {
     if (status.connected) {
@@ -1096,6 +1107,11 @@ const driveManager = new GoogleDriveManager({
       driveBrowserEl.classList.remove('hidden');
       const who = status.user?.emailAddress || status.user?.displayName || 'Connected';
       driveStatusText.textContent = `Connected as ${who}.`;
+      const profileName = (status.user?.displayName || '').trim()
+        || (status.user?.emailAddress ? status.user.emailAddress.split('@')[0] : '');
+      if (profileName) {
+        collabManager.syncGoogleProfileName(profileName);
+      }
     } else {
       driveBadge.textContent = 'Off';
       driveBadge.classList.remove('live');
