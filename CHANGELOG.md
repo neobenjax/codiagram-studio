@@ -3,6 +3,13 @@
 All notable changes to **Codiagram Studio** are documented in this file.
 For legacy upstream `bpmn-js` release history, see [`docs/bpmn-js/CHANGELOG.md`](./docs/bpmn-js/CHANGELOG.md).
 
+## [1.1.0] - 2026-12-02
+
+### Added
+
+* **Collaboration Animal Names**: Automatically assigns Google Docs-style random funny animal placeholder names (e.g., *Cosmic Capybara*, *Bouncy Platypus*) and peer accent colors when collaborating, with a one-click **Random** reroll button and live editable name input in the Collaboration panel.
+* **WebMCP**: Added `collab_set_peer_name` tool and exposed `peerName` in `collab_get_session` / `collab_start_session`.
+
 ## [1.0.1] - 2026-12-02
 
 ### Fixed
