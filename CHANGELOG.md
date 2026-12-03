@@ -3,6 +3,12 @@
 All notable changes to **Codiagram Studio** are documented in this file.
 For legacy upstream `bpmn-js` release history, see [`docs/bpmn-js/CHANGELOG.md`](./docs/bpmn-js/CHANGELOG.md).
 
+## [1.5.3] - 2026-12-03
+
+### Changed
+
+* **Export Preview Studio Viewport**: Expanded the Export Preview Studio modal to a full `90vw` × `90vh` flex-column workspace with a stretched live preview stage (`100%` image fit) and an independently scrollable right-hand controls sidebar.
+
 ## [1.5.2] - 2026-12-03
 
 ### Fixed
