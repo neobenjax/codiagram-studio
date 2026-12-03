@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T06:19:32.138Z",
+  "generatedAt": "2026-12-03T06:25:18.833Z",
   "source": "app/all-tools.js",
   "tools": [
     {
@@ -47,6 +47,25 @@
         "required": [
           "type"
         ]
+      }
+    },
+    {
+      "name": "diagram_get_grid_config",
+      "description": "Get the magnetic mosaic background grid configuration (gridSize in px, snapMode, activeType) enforced across all diagram types.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "diagram_snap_to_grid",
+      "description": "Snap all elements in the currently active diagram (BPMN, User Story Map, or Flow Diagram) magnetically to the 20px mosaic grid edges.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
       }
     },
     {
