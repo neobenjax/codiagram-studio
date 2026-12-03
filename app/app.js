@@ -401,13 +401,121 @@ const collabShareBox = document.getElementById('js-collab-share-box');
 const collabShareUrl = document.getElementById('js-collab-share-url');
 const collabPeersList = document.getElementById('js-collab-peers');
 const collabPeerCount = document.getElementById('js-collab-peer-count');
+const collabCursorsToggle = document.getElementById('js-collab-cursors-toggle');
+const cursorsQuickItem = document.getElementById('js-cursors-quick-item');
+const cursorsQuickBtn = document.getElementById('js-btn-cursors-quick');
+const remoteCursorsLayer = document.getElementById('js-remote-cursors');
 const historyList = document.getElementById('js-history-list');
+
+const remoteCursorEls = new Map();
+
+function getActiveCanvasElement() {
+  if (activeType === 'story-map') return storyMapCanvasEl;
+  if (activeType === 'flow-diagram') return flowCanvasEl;
+  return bpmnCanvasEl;
+}
+
+function screenToWorld(clientX, clientY) {
+  const canvasEl = getActiveCanvasElement();
+  const rect = canvasEl.getBoundingClientRect();
+  const sx = clientX - rect.left;
+  const sy = clientY - rect.top;
+  const vb = getActiveModeler().get('canvas').viewbox();
+  const scale = vb?.scale || 1;
+  if (activeType === 'bpmn') {
+    return {
+      x: (vb?.x || 0) + sx / scale,
+      y: (vb?.y || 0) + sy / scale
+    };
+  }
+  return {
+    x: (sx - (vb?.x || 0)) / scale,
+    y: (sy - (vb?.y || 0)) / scale
+  };
+}
+
+function worldToScreen(wx, wy) {
+  const canvasEl = getActiveCanvasElement();
+  const rect = canvasEl.getBoundingClientRect();
+  const containerRect = container.getBoundingClientRect();
+  const offsetX = rect.left - containerRect.left;
+  const offsetY = rect.top - containerRect.top;
+  const vb = getActiveModeler().get('canvas').viewbox();
+  const scale = vb?.scale || 1;
+  if (activeType === 'bpmn') {
+    return {
+      x: offsetX + (wx - (vb?.x || 0)) * scale,
+      y: offsetY + (wy - (vb?.y || 0)) * scale
+    };
+  }
+  return {
+    x: offsetX + wx * scale + (vb?.x || 0),
+    y: offsetY + wy * scale + (vb?.y || 0)
+  };
+}
+
+function renderRemoteCursors(cursors) {
+  if (!container.classList.contains('with-diagram') || !collabManager.isCursorsEnabled()) {
+    for (const el of remoteCursorEls.values()) el.remove();
+    remoteCursorEls.clear();
+    return;
+  }
+
+  const visibleIds = new Set();
+  for (const cursor of cursors) {
+    if (cursor.diagramType && cursor.diagramType !== activeType) continue;
+    visibleIds.add(cursor.peerId);
+    let el = remoteCursorEls.get(cursor.peerId);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'remote-cursor';
+      el.dataset.peerId = cursor.peerId;
+      el.innerHTML = `
+        <svg class="remote-cursor-pointer" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M2 2L7.5 16L10 10L16 7.5L2 2Z" fill="currentColor" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        <span class="remote-cursor-label"></span>
+      `;
+      remoteCursorsLayer.appendChild(el);
+      remoteCursorEls.set(cursor.peerId, el);
+    }
+    const color = cursor.color || '#2563eb';
+    const pointerSvg = el.querySelector('.remote-cursor-pointer');
+    const labelEl = el.querySelector('.remote-cursor-label');
+    if (pointerSvg) pointerSvg.style.color = color;
+    if (labelEl) {
+      labelEl.textContent = cursor.name || 'Collaborator';
+      labelEl.style.backgroundColor = color;
+    }
+    const pos = worldToScreen(cursor.x, cursor.y);
+    el.style.transform = `translate3d(${Math.round(pos.x)}px, ${Math.round(pos.y)}px, 0)`;
+  }
+
+  for (const [ peerId, el ] of remoteCursorEls.entries()) {
+    if (!visibleIds.has(peerId)) {
+      el.remove();
+      remoteCursorEls.delete(peerId);
+    }
+  }
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 const collabManager = new CollaborationManager({
   getActiveType: () => activeType,
   serializeActive: serializeActiveDiagram,
   applyRemoteState: applyRemoteDiagram,
-  onStatusChange: ({ sessionId, peers, versions, shareUrl }) => {
+  onCursorUpdate: (cursors) => {
+    renderRemoteCursors(cursors);
+  },
+  onStatusChange: ({ sessionId, peers, versions, shareUrl, cursorsEnabled, mutedCursorPeers = [] }) => {
+    const mutedSet = new Set(mutedCursorPeers);
     if (sessionId) {
       collabBadge.textContent = `${peers.length} Live`;
       collabBadge.classList.add('live');
@@ -415,26 +523,40 @@ const collabManager = new CollaborationManager({
       collabShareUrl.textContent = shareUrl;
       collabShareBox.classList.remove('hidden');
       collabLeaveBtn.classList.remove('hidden');
+      cursorsQuickItem.classList.remove('hidden');
     } else {
       collabBadge.textContent = 'Off';
       collabBadge.classList.remove('live');
       collabShareBox.classList.add('hidden');
       collabLeaveBtn.classList.add('hidden');
+      cursorsQuickItem.classList.add('hidden');
     }
+
+    collabCursorsToggle.checked = Boolean(cursorsEnabled);
+    cursorsQuickBtn.textContent = cursorsEnabled ? 'Cursors: On' : 'Cursors: Off';
 
     collabPeerCount.textContent = String(peers.length);
     if (document.activeElement !== collabNameInput) {
       collabNameInput.value = collabManager.getPeerName();
     }
-    collabPeersList.innerHTML = peers.map((p) => `
+    collabPeersList.innerHTML = peers.map((p) => {
+      const isMuted = mutedSet.has(p.id);
+      const cursorBtn = (!p.isSelf && p.kind !== 'agent')
+        ? `<button type="button" class="btn btn-sm" data-toggle-peer-cursor="${escapeHtml(p.id)}" title="${isMuted ? 'Show this peer cursor' : 'Hide this peer cursor'}">${isMuted ? 'Show Cursor' : 'Hide Cursor'}</button>`
+        : '';
+      return `
       <li class="collab-peer">
         <span class="collab-peer-identity">
           <span class="collab-peer-dot" style="background:${p.color || '#6366f1'};"></span>
-          <span>${p.name}${p.isSelf ? ' (You)' : ''}</span>
+          <span>${escapeHtml(p.name)}${p.isSelf ? ' (You)' : ''}</span>
         </span>
-        <span class="peer-tag ${p.kind === 'agent' ? 'agent' : ''}">${p.kind === 'agent' ? 'AI AGENT' : 'HUMAN'}</span>
+        <span class="collab-peer-actions">
+          ${cursorBtn}
+          <span class="peer-tag ${p.kind === 'agent' ? 'agent' : ''}">${p.kind === 'agent' ? 'AI AGENT' : 'HUMAN'}</span>
+        </span>
       </li>
-    `).join('');
+    `;
+    }).join('');
 
     if (versions.length === 0) {
       historyList.innerHTML = '<li class="history-empty">No changes recorded yet.</li>';
@@ -442,8 +564,8 @@ const collabManager = new CollaborationManager({
       historyList.innerHTML = [ ...versions ].reverse().map((v) => `
         <li class="history-item">
           <div class="history-meta">
-            <span class="history-title">v${v.number} · ${v.summary}</span>
-            <span class="history-sub">${v.author} (${v.authorType === 'agent' ? 'AI Agent' : 'Human'}) · ${v.diagramType} · ${new Date(v.timestamp).toLocaleTimeString()}</span>
+            <span class="history-title">v${v.number} · ${escapeHtml(v.summary)}</span>
+            <span class="history-sub">${escapeHtml(v.author)} (${v.authorType === 'agent' ? 'AI Agent' : 'Human'}) · ${v.diagramType} · ${new Date(v.timestamp).toLocaleTimeString()}</span>
           </div>
           <button type="button" class="btn btn-sm" data-restore-version="${v.id}">Restore</button>
         </li>
@@ -454,6 +576,38 @@ const collabManager = new CollaborationManager({
 
 window.__collabManager = collabManager;
 collabNameInput.value = collabManager.getPeerName();
+collabCursorsToggle.checked = collabManager.isCursorsEnabled();
+cursorsQuickBtn.textContent = collabManager.isCursorsEnabled() ? 'Cursors: On' : 'Cursors: Off';
+
+// Broadcast local pointer coordinates in diagram world space
+container.addEventListener('pointermove', (e) => {
+  if (!collabManager.getSessionId() || !collabManager.isCursorsEnabled()) return;
+  if (!container.classList.contains('with-diagram')) return;
+  const world = screenToWorld(e.clientX, e.clientY);
+  collabManager.broadcastCursor({
+    x: world.x,
+    y: world.y,
+    diagramType: activeType
+  });
+});
+
+container.addEventListener('pointerleave', () => {
+  if (collabManager.getSessionId()) {
+    collabManager.broadcastCursorLeave();
+  }
+});
+
+// Keep remote cursors aligned when local viewport zooms or pans
+bpmnModeler.on('canvas.viewbox.changed', () => {
+  if (activeType === 'bpmn' && collabManager.getSessionId()) {
+    renderRemoteCursors(collabManager.getRemoteCursors());
+  }
+});
+container.addEventListener('wheel', () => {
+  if (collabManager.getSessionId()) {
+    requestAnimationFrame(() => renderRemoteCursors(collabManager.getRemoteCursors()));
+  }
+}, { passive: true });
 
 // Track human edits across all 3 modelers
 const trackHumanEdit = debounce((label) => {
@@ -496,6 +650,20 @@ collabNameInput.addEventListener('change', () => {
 
 document.getElementById('js-collab-reroll-name').addEventListener('click', () => {
   collabNameInput.value = collabManager.rerollAnimalName();
+});
+
+collabCursorsToggle.addEventListener('change', () => {
+  collabManager.setCursorsEnabled(collabCursorsToggle.checked);
+});
+
+cursorsQuickBtn.addEventListener('click', () => {
+  collabManager.setCursorsEnabled(!collabManager.isCursorsEnabled());
+});
+
+collabPeersList.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-toggle-peer-cursor]');
+  if (!btn) return;
+  collabManager.togglePeerCursorMuted(btn.dataset.togglePeerCursor);
 });
 
 collabJoinBtn.addEventListener('click', () => {

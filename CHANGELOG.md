@@ -3,6 +3,14 @@
 All notable changes to **Codiagram Studio** are documented in this file.
 For legacy upstream `bpmn-js` release history, see [`docs/bpmn-js/CHANGELOG.md`](./docs/bpmn-js/CHANGELOG.md).
 
+## [1.2.0] - 2026-12-02
+
+### Added
+
+* **Collaborative Remote Cursors**: Renders Miro-style floating peer cursor pointers and colored name labels synced in diagram world coordinates across all diagram types (BPMN, User Story Mapping, Flow Diagram).
+* **Per-User & Per-Peer Cursor Toggles**: Users can toggle live peer cursors on/off (persisted per user via toolbar quick-toggle or Collaboration modal) and individually mute/unmute specific peers to improve performance or reduce visual noise.
+* **WebMCP**: Added `collab_set_cursor_visibility` tool and exposed `cursorsEnabled` / `activeCursors` in `collab_get_session`.
+
 ## [1.1.0] - 2026-12-02
 
 ### Added

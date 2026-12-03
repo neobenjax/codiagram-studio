@@ -27,6 +27,8 @@ export function registerCollabTools(getCollabManager) {
       const info = {
         sessionId: c.getSessionId(),
         peerName: c.getPeerName(),
+        cursorsEnabled: c.isCursorsEnabled(),
+        activeCursors: c.getRemoteCursors(),
         shareUrl: c.getShareUrl(),
         peers: c.getPeers(),
         versionCount: c.getVersions().length
@@ -34,6 +36,37 @@ export function registerCollabTools(getCollabManager) {
       return {
         content: [ { type: 'text', text: JSON.stringify(info, null, 2) } ],
         structuredContent: info
+      };
+    }
+  });
+
+  reg({
+    name: 'collab_set_cursor_visibility',
+    description: 'Toggle live remote peer cursors globally for the current user or mute/unmute an individual peer cursor to improve performance or reduce distractions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        enabled: { type: 'boolean', description: 'Enable or disable remote peer cursors globally for this user' },
+        peerId: { type: 'string', description: 'Optional specific peer ID to mute or unmute' },
+        muted: { type: 'boolean', description: 'When peerId is provided, set whether that peer cursor is muted' }
+      }
+    },
+    execute: async ({ enabled, peerId, muted } = {}) => {
+      const c = getCollab();
+      if (!c) throw new Error('CollaborationManager not initialized');
+      if (typeof enabled === 'boolean') {
+        c.setCursorsEnabled(enabled);
+      }
+      if (peerId && typeof muted === 'boolean') {
+        c.setPeerCursorMuted(peerId, muted);
+      }
+      const state = {
+        cursorsEnabled: c.isCursorsEnabled(),
+        activeCursors: c.getRemoteCursors()
+      };
+      return {
+        content: [ { type: 'text', text: `Live peer cursors ${state.cursorsEnabled ? 'enabled' : 'disabled'}` } ],
+        structuredContent: state
       };
     }
   });

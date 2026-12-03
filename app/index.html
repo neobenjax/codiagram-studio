@@ -52,6 +52,9 @@
     <div class="canvas hidden" id="js-storymap-canvas"></div>
     <div class="canvas hidden" id="js-flow-canvas"></div>
 
+    <!-- Miro-style Live Remote Cursors Overlay -->
+    <div class="remote-cursors-layer" id="js-remote-cursors" aria-hidden="true"></div>
+
     <!-- Bottom-Left Toolbar -->
     <ul class="buttons">
       <li>
@@ -80,6 +83,9 @@
       <li class="divider"></li>
       <li>
         <button type="button" class="btn btn-sm" id="js-btn-collab" title="Collaboration Tunnel &amp; Session ID">Collaborate <span class="collab-badge" id="js-collab-badge">Off</span></button>
+      </li>
+      <li class="hidden" id="js-cursors-quick-item">
+        <button type="button" class="btn btn-sm" id="js-btn-cursors-quick" title="Toggle live peer cursors on/off">Cursors: On</button>
       </li>
       <li>
         <button type="button" class="btn btn-sm" id="js-btn-history" title="Version History &amp; Change Tracking">History</button>
@@ -176,6 +182,10 @@
         </div>
         <label class="collab-label">Optional WebSocket Relay URL (for cross-machine sync)</label>
         <input type="text" class="input" id="js-collab-ws" placeholder="ws://127.0.0.1:49271 (optional)" />
+        <label class="collab-toggle">
+          <input type="checkbox" id="js-collab-cursors-toggle" checked />
+          <span>Show live peer cursors (turn off to reduce lag or distractions)</span>
+        </label>
         <div class="collab-share hidden" id="js-collab-share-box">
           <span id="js-collab-share-url" class="collab-url"></span>
           <button type="button" class="btn btn-sm" id="js-collab-copy">Copy Link</button>
