@@ -3,6 +3,15 @@
 All notable changes to **Codiagram Studio** are documented in this file.
 For legacy upstream `bpmn-js` release history, see [`docs/bpmn-js/CHANGELOG.md`](./docs/bpmn-js/CHANGELOG.md).
 
+## [1.4.0] - 2026-12-02
+
+### Added
+
+* **Google Drive Integration**: Added client-side Google Drive connection (OAuth 2.0 via Google Identity Services + Drive REST API v3) with folder browsing, subfolder creation, and target folder selection.
+* **Save & Export to Drive**: Users can save editable diagrams (`.bpmn`, `.storymap.json`, `.flow.json`) or export diagrams (`.png`, `.jpg`, `.pdf`, `.svg`) directly into any chosen Google Drive folder.
+* **Open Source Picker**: Clicking **Open** (or `Ctrl/Cmd+O`) now prompts the user to load a diagram from either a **Local File** or **Google Drive**.
+* **WebMCP**: Added `gdrive_get_status`, `gdrive_list_folder`, `gdrive_select_folder`, `gdrive_save_diagram`, and `gdrive_open_file` tools.
+
 ## [1.3.0] - 2026-12-02
 
 ### Added

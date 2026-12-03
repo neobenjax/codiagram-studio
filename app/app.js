@@ -2,8 +2,9 @@ import { mountWebMcpBridge } from './webmcp-bridge/browser/index.js';
 import { onToolExecuted } from './webmcp-bridge/browser/webmcp-polyfill.js';
 import { registerAllTools } from './all-tools.js';
 import { SAMPLE_DIAGRAM_XML } from './sample-diagram.js';
-import { exportDiagramAs } from './export-utils.js';
+import { exportDiagramAs, renderDiagramBlob } from './export-utils.js';
 import { CollaborationManager } from './collaboration.js';
+import { GoogleDriveManager } from './google-drive.js';
 
 const BpmnModeler = window.BpmnJS;
 const { StoryMapModeler, SAMPLE_STORY_MAP } = window.StoryMapJS;
@@ -348,12 +349,42 @@ container.addEventListener('drop', (e) => {
   if (file) openFile(file);
 });
 
-// Export As Modal
+// Helper to open diagram content string by filename or content heuristic
+function openDiagramContent(content, filename = '', forcedType = null) {
+  const trimmed = String(content || '').trim();
+  if (forcedType === 'flow-diagram' || filename.endsWith('.flow.json')) {
+    return openFlowDiagram(content);
+  }
+  if (forcedType === 'story-map' || filename.endsWith('.storymap.json')) {
+    return openStoryMapDiagram(content);
+  }
+  if (filename.endsWith('.json') || trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed?.schema === 'flow-diagram/1.0') return openFlowDiagram(parsed);
+      return openStoryMapDiagram(parsed);
+    } catch (err) {
+      setDiagramError(err);
+      return Promise.resolve();
+    }
+  }
+  return openBpmnDiagram(content);
+}
+
+// Export As Modal (supports Local Computer or Google Drive folder)
+const exportDestDrive = document.getElementById('js-export-dest-drive');
+const exportDriveFolderLabel = document.getElementById('js-export-drive-folder-label');
+
 document.getElementById('js-btn-export').addEventListener('click', () => {
+  exportDriveFolderLabel.textContent = driveManager.getSelectedFolder().name;
   exportModal.classList.add('open');
 });
 document.getElementById('js-export-close').addEventListener('click', () => {
   exportModal.classList.remove('open');
+});
+document.getElementById('js-export-choose-folder').addEventListener('click', () => {
+  exportDestDrive.checked = true;
+  openDriveModal('pick-folder');
 });
 exportModal.addEventListener('click', async (e) => {
   if (e.target === exportModal) {
@@ -363,6 +394,7 @@ exportModal.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-export-format]');
   if (!btn) return;
   const format = btn.dataset.exportFormat;
+  const toDrive = exportDestDrive.checked;
   exportModal.classList.remove('open');
   try {
     const { svg } = await getActiveModeler().saveSVG();
@@ -371,11 +403,44 @@ exportModal.addEventListener('click', async (e) => {
       : activeType === 'flow-diagram'
         ? 'flow-diagram'
         : 'bpmn-diagram';
-    await exportDiagramAs(svg, format, baseName);
+    if (toDrive) {
+      if (!driveManager.isConnected()) {
+        openDriveModal('manage');
+        showDriveFeedback('Connect Google Drive first to export into your Drive folder.', true);
+        return;
+      }
+      const { blob, filename, mimeType } = await renderDiagramBlob(svg, format, baseName);
+      const uploaded = await driveManager.uploadFile({ blob, filename, mimeType });
+      openDriveModal('manage');
+      showDriveFeedback(`Exported "${uploaded.name}" to Google Drive folder "${driveManager.getSelectedFolder().name}".`);
+    } else {
+      await exportDiagramAs(svg, format, baseName);
+    }
   } catch (err) {
     console.error('Export failed:', err);
     alert('Export failed: ' + (err?.message || err));
   }
+});
+
+// Open Source Picker Modal (Local File vs Google Drive)
+const openSourceModal = document.getElementById('js-open-source-modal');
+function openSourcePicker() {
+  openSourceModal.classList.add('open');
+}
+function closeSourcePicker() {
+  openSourceModal.classList.remove('open');
+}
+document.getElementById('js-open-source-close').addEventListener('click', closeSourcePicker);
+openSourceModal.addEventListener('click', (e) => {
+  if (e.target === openSourceModal) closeSourcePicker();
+});
+document.getElementById('js-open-source-local').addEventListener('click', () => {
+  closeSourcePicker();
+  openTypeModal('open');
+});
+document.getElementById('js-open-source-drive').addEventListener('click', () => {
+  closeSourcePicker();
+  openDriveModal('open');
 });
 
 // Intro & toolbar buttons
@@ -384,9 +449,9 @@ document.getElementById('js-error-create').addEventListener('click', () => openT
 document.getElementById('js-btn-new').addEventListener('click', () => openTypeModal('create'));
 document.getElementById('js-sample-diagram').addEventListener('click', () => openTypeModal('sample'));
 
-document.getElementById('js-open-diagram').addEventListener('click', () => openTypeModal('open'));
-document.getElementById('js-error-open').addEventListener('click', () => openTypeModal('open'));
-document.getElementById('js-btn-open').addEventListener('click', () => openTypeModal('open'));
+document.getElementById('js-open-diagram').addEventListener('click', openSourcePicker);
+document.getElementById('js-error-open').addEventListener('click', openSourcePicker);
+document.getElementById('js-btn-open').addEventListener('click', openSourcePicker);
 
 function snapActiveDiagramToGrid() {
   if (!container.classList.contains('with-diagram')) {
@@ -439,7 +504,7 @@ document.getElementById('js-warnings-close').addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
     e.preventDefault();
-    openTypeModal('open');
+    openSourcePicker();
   } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
     if (container.classList.contains('with-diagram')) {
@@ -816,11 +881,275 @@ const diagramController = {
   }
 };
 
+// Google Drive Manager & Modal UI
+const driveModal = document.getElementById('js-drive-modal');
+const driveModalTitle = document.getElementById('js-drive-modal-title');
+const driveModalDesc = document.getElementById('js-drive-modal-desc');
+const driveBadge = document.getElementById('js-drive-badge');
+const driveClientIdInput = document.getElementById('js-drive-client-id');
+const driveConnectBtn = document.getElementById('js-drive-connect');
+const driveDisconnectBtn = document.getElementById('js-drive-disconnect');
+const driveStatusText = document.getElementById('js-drive-status-text');
+const driveBrowserEl = document.getElementById('js-drive-browser');
+const driveBreadcrumbsEl = document.getElementById('js-drive-breadcrumbs');
+const driveNewFolderInput = document.getElementById('js-drive-new-folder-name');
+const driveCreateFolderBtn = document.getElementById('js-drive-create-folder');
+const driveTargetFolderEl = document.getElementById('js-drive-target-folder');
+const driveSelectCurrentBtn = document.getElementById('js-drive-select-current');
+const driveListEl = document.getElementById('js-drive-list');
+const driveSaveBar = document.getElementById('js-drive-save-bar');
+const driveFilenameInput = document.getElementById('js-drive-filename');
+const driveSaveBtn = document.getElementById('js-drive-save-btn');
+const driveFeedbackEl = document.getElementById('js-drive-feedback');
+
+let driveModalMode = 'manage'; // 'manage' | 'open' | 'pick-folder'
+let driveBrowsePath = [ { id: 'root', name: 'My Drive' } ];
+
+function showDriveFeedback(msg, isError = false) {
+  if (!msg) {
+    driveFeedbackEl.classList.add('hidden');
+    return;
+  }
+  driveFeedbackEl.textContent = msg;
+  driveFeedbackEl.classList.toggle('error', Boolean(isError));
+  driveFeedbackEl.classList.remove('hidden');
+}
+
+function getDefaultDiagramFilename() {
+  if (activeType === 'story-map') return 'story-map.storymap.json';
+  if (activeType === 'flow-diagram') return 'flow-diagram.flow.json';
+  return 'diagram.bpmn';
+}
+
+const driveManager = new GoogleDriveManager({
+  onStatusChange: (status) => {
+    if (status.connected) {
+      driveBadge.textContent = status.selectedFolder.name;
+      driveBadge.classList.add('live');
+      driveDisconnectBtn.classList.remove('hidden');
+      driveBrowserEl.classList.remove('hidden');
+      const who = status.user?.emailAddress || status.user?.displayName || 'Connected';
+      driveStatusText.textContent = `Connected as ${who}.`;
+    } else {
+      driveBadge.textContent = 'Off';
+      driveBadge.classList.remove('live');
+      driveDisconnectBtn.classList.add('hidden');
+      driveBrowserEl.classList.add('hidden');
+      driveStatusText.textContent = 'Not connected. Configure a Google Cloud OAuth 2.0 Web Client ID (with this origin authorized) to sign in.';
+    }
+    driveTargetFolderEl.textContent = status.selectedFolder.name;
+    exportDriveFolderLabel.textContent = status.selectedFolder.name;
+  }
+});
+
+window.__driveManager = driveManager;
+driveClientIdInput.value = driveManager.getClientId();
+
+async function refreshDriveBrowser() {
+  if (!driveManager.isConnected()) return;
+  const current = driveBrowsePath[driveBrowsePath.length - 1];
+  driveBreadcrumbsEl.innerHTML = driveBrowsePath.map((crumb, idx) =>
+    `<button type="button" class="drive-crumb" data-crumb-idx="${idx}">${escapeHtml(crumb.name)}</button>`
+  ).join(' / ');
+
+  driveListEl.innerHTML = '<li class="history-empty">Loading Google Drive folder...</li>';
+  try {
+    const { folders, files } = await driveManager.listFolderContents(current.id);
+    const items = [];
+    for (const f of folders) {
+      items.push(`
+        <li class="drive-item">
+          <span class="drive-item-name">📁 ${escapeHtml(f.name)}</span>
+          <span class="collab-peer-actions">
+            <button type="button" class="btn btn-sm" data-drive-enter-folder="${escapeHtml(f.id)}" data-drive-folder-name="${escapeHtml(f.name)}">Open</button>
+            <button type="button" class="btn btn-sm" data-drive-pick-folder="${escapeHtml(f.id)}" data-drive-folder-name="${escapeHtml(f.name)}">Select</button>
+          </span>
+        </li>
+      `);
+    }
+    if (driveModalMode !== 'pick-folder') {
+      for (const file of files) {
+        items.push(`
+          <li class="drive-item">
+            <span class="drive-item-name">📄 ${escapeHtml(file.name)}</span>
+            <button type="button" class="btn btn-primary btn-sm" data-drive-open-file="${escapeHtml(file.id)}">Load</button>
+          </li>
+        `);
+      }
+    }
+    driveListEl.innerHTML = items.length > 0
+      ? items.join('')
+      : '<li class="history-empty">No subfolders or diagram files in this folder.</li>';
+  } catch (err) {
+    driveListEl.innerHTML = `<li class="history-empty">${escapeHtml(err?.message || String(err))}</li>`;
+  }
+}
+
+function openDriveModal(mode = 'manage') {
+  driveModalMode = mode;
+  showDriveFeedback('');
+  if (mode === 'open') {
+    driveModalTitle.textContent = 'Open Diagram from Google Drive';
+    driveModalDesc.textContent = 'Browse your Google Drive folders and load a .bpmn, .xml, .storymap.json, or .flow.json file.';
+    driveSaveBar.classList.add('hidden');
+  } else if (mode === 'pick-folder') {
+    driveModalTitle.textContent = 'Choose Google Drive Export Folder';
+    driveModalDesc.textContent = 'Navigate to or create the folder where your exported diagram will be saved.';
+    driveSaveBar.classList.add('hidden');
+  } else {
+    driveModalTitle.textContent = 'Google Drive';
+    driveModalDesc.textContent = 'Connect your Google Drive to open diagrams or save/export directly into a chosen folder.';
+    driveSaveBar.classList.toggle('hidden', !container.classList.contains('with-diagram'));
+    driveFilenameInput.value = getDefaultDiagramFilename();
+  }
+  driveModal.classList.add('open');
+  if (driveManager.isConnected()) {
+    refreshDriveBrowser();
+  }
+}
+
+document.getElementById('js-btn-drive').addEventListener('click', () => openDriveModal('manage'));
+document.getElementById('js-drive-close').addEventListener('click', () => driveModal.classList.remove('open'));
+driveModal.addEventListener('click', (e) => {
+  if (e.target === driveModal) driveModal.classList.remove('open');
+});
+
+driveConnectBtn.addEventListener('click', async () => {
+  showDriveFeedback('');
+  try {
+    await driveManager.connect(driveClientIdInput.value);
+    showDriveFeedback('Connected to Google Drive.');
+    await refreshDriveBrowser();
+  } catch (err) {
+    showDriveFeedback(err?.message || String(err), true);
+  }
+});
+
+driveDisconnectBtn.addEventListener('click', () => {
+  driveManager.disconnect();
+  showDriveFeedback('Disconnected from Google Drive.');
+});
+
+driveBreadcrumbsEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-crumb-idx]');
+  if (!btn) return;
+  const idx = Number(btn.dataset.crumbIdx);
+  driveBrowsePath = driveBrowsePath.slice(0, idx + 1);
+  refreshDriveBrowser();
+});
+
+driveSelectCurrentBtn.addEventListener('click', () => {
+  const current = driveBrowsePath[driveBrowsePath.length - 1];
+  driveManager.setSelectedFolder({ id: current.id, name: current.name, path: driveBrowsePath });
+  showDriveFeedback(`Selected folder "${current.name}".`);
+  if (driveModalMode === 'pick-folder') {
+    driveModal.classList.remove('open');
+  }
+});
+
+driveCreateFolderBtn.addEventListener('click', async () => {
+  const name = driveNewFolderInput.value.trim();
+  if (!name) return;
+  const parent = driveBrowsePath[driveBrowsePath.length - 1];
+  try {
+    const created = await driveManager.createFolder(name, parent.id);
+    driveNewFolderInput.value = '';
+    showDriveFeedback(`Created folder "${created.name}".`);
+    await refreshDriveBrowser();
+  } catch (err) {
+    showDriveFeedback(err?.message || String(err), true);
+  }
+});
+
+driveListEl.addEventListener('click', async (e) => {
+  const enterBtn = e.target.closest('[data-drive-enter-folder]');
+  if (enterBtn) {
+    driveBrowsePath.push({
+      id: enterBtn.dataset.driveEnterFolder,
+      name: enterBtn.dataset.driveFolderName
+    });
+    refreshDriveBrowser();
+    return;
+  }
+  const pickBtn = e.target.closest('[data-drive-pick-folder]');
+  if (pickBtn) {
+    const id = pickBtn.dataset.drivePickFolder;
+    const name = pickBtn.dataset.driveFolderName;
+    driveManager.setSelectedFolder({ id, name, path: [ ...driveBrowsePath, { id, name } ] });
+    showDriveFeedback(`Selected folder "${name}".`);
+    if (driveModalMode === 'pick-folder') {
+      driveModal.classList.remove('open');
+    }
+    return;
+  }
+  const openBtn = e.target.closest('[data-drive-open-file]');
+  if (openBtn) {
+    try {
+      const file = await driveManager.downloadFileText(openBtn.dataset.driveOpenFile);
+      await openDiagramContent(file.content, file.name);
+      driveModal.classList.remove('open');
+    } catch (err) {
+      showDriveFeedback(err?.message || String(err), true);
+    }
+  }
+});
+
+async function saveActiveDiagramToDrive({ format = 'source', filename = null, folderId = null } = {}) {
+  if (!container.classList.contains('with-diagram')) {
+    throw new Error('No active diagram to save.');
+  }
+  if (!driveManager.isConnected()) {
+    throw new Error('Google Drive is not connected.');
+  }
+  const targetFolderId = folderId || driveManager.getSelectedFolder().id;
+  if (format === 'source') {
+    const serialized = await serializeActiveDiagram();
+    const defaultName = getDefaultDiagramFilename();
+    const finalName = (filename && filename.trim()) || defaultName;
+    const mimeType = activeType === 'bpmn' ? 'application/xml' : 'application/json';
+    const blob = new Blob([ serialized.payload ], { type: `${mimeType};charset=utf-8` });
+    return driveManager.uploadFile({ blob, filename: finalName, mimeType, folderId: targetFolderId });
+  }
+  const { svg } = await getActiveModeler().saveSVG();
+  const baseName = (filename && filename.trim().replace(/\.(svg|png|jpe?g|pdf)$/i, '')) || (
+    activeType === 'story-map' ? 'user-story-map' : activeType === 'flow-diagram' ? 'flow-diagram' : 'bpmn-diagram'
+  );
+  const { blob, filename: outName, mimeType } = await renderDiagramBlob(svg, format, baseName);
+  return driveManager.uploadFile({ blob, filename: outName, mimeType, folderId: targetFolderId });
+}
+
+driveSaveBtn.addEventListener('click', async () => {
+  showDriveFeedback('');
+  try {
+    const uploaded = await saveActiveDiagramToDrive({
+      format: 'source',
+      filename: driveFilenameInput.value.trim() || getDefaultDiagramFilename()
+    });
+    showDriveFeedback(`Saved "${uploaded.name}" to Google Drive folder "${driveManager.getSelectedFolder().name}".`);
+    await refreshDriveBrowser();
+  } catch (err) {
+    showDriveFeedback(err?.message || String(err), true);
+  }
+});
+
+const driveController = {
+  getStatus: () => driveManager.getStatus(),
+  listFolder: (folderId) => driveManager.listFolderContents(folderId || driveManager.getSelectedFolder().id),
+  selectFolder: ({ id, name }) => driveManager.setSelectedFolder({ id, name }),
+  saveActiveDiagram: (opts) => saveActiveDiagramToDrive(opts),
+  openDriveFile: async (fileId) => {
+    const file = await driveManager.downloadFileText(fileId);
+    await openDiagramContent(file.content, file.name);
+    return { id: file.id, name: file.name, activeType };
+  }
+};
+
 registerAllTools({
   bpmnModeler,
   getStoryMapModeler: () => storyMapModeler,
   getFlowModeler: () => flowModeler,
   getCollabManager: () => collabManager,
+  getDriveController: () => driveController,
   controller: diagramController,
   onBpmnReady: () => {
     setActiveType('bpmn');

@@ -36,7 +36,7 @@ function parseSvgDimensions(svgString) {
   };
 }
 
-function svgToCanvas(svgString, scale = 2) {
+function svgToCanvas(svgString, scale = 2, { transparent = false } = {}) {
   return new Promise((resolve, reject) => {
     const { width, height } = parseSvgDimensions(svgString);
     const svgBlob = new Blob([ svgString ], { type: 'image/svg+xml;charset=utf-8' });
@@ -47,8 +47,10 @@ function svgToCanvas(svgString, scale = 2) {
       canvas.width = width * scale;
       canvas.height = height * scale;
       const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (!transparent) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
       resolve({ canvas, width, height });
@@ -121,35 +123,40 @@ function buildPdfFromJpeg(jpegBytes, imgWidth, imgHeight) {
   return new Blob(chunks, { type: 'application/pdf' });
 }
 
-export async function exportDiagramAs(svgString, format, baseName = 'diagram') {
+export async function renderDiagramBlob(svgString, format, baseName = 'diagram', { transparentPng = false } = {}) {
   const fmt = String(format || '').toLowerCase();
   if (fmt === 'svg') {
-    const blob = new Blob([ svgString ], { type: 'image/svg+xml;charset=utf-8' });
-    triggerDownload(blob, `${baseName}.svg`);
-    return;
+    return {
+      blob: new Blob([ svgString ], { type: 'image/svg+xml;charset=utf-8' }),
+      filename: `${baseName}.svg`,
+      mimeType: 'image/svg+xml'
+    };
   }
 
-  const { canvas } = await svgToCanvas(svgString, 2);
+  const { canvas } = await svgToCanvas(svgString, 2, { transparent: fmt === 'png' && transparentPng });
 
   if (fmt === 'png') {
     const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
-    triggerDownload(blob, `${baseName}.png`);
-    return;
+    return { blob, filename: `${baseName}.png`, mimeType: 'image/png' };
   }
 
   if (fmt === 'jpg' || fmt === 'jpeg') {
     const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.92));
-    triggerDownload(blob, `${baseName}.jpg`);
-    return;
+    return { blob, filename: `${baseName}.jpg`, mimeType: 'image/jpeg' };
   }
 
   if (fmt === 'pdf') {
     const jpegBlob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.92));
     const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
     const pdfBlob = buildPdfFromJpeg(jpegBytes, canvas.width, canvas.height);
-    triggerDownload(pdfBlob, `${baseName}.pdf`);
-    return;
+    return { blob: pdfBlob, filename: `${baseName}.pdf`, mimeType: 'application/pdf' };
   }
 
   throw new Error(`Unsupported export format: ${format}`);
+}
+
+export async function exportDiagramAs(svgString, format, baseName = 'diagram', options = {}) {
+  const { blob, filename, mimeType } = await renderDiagramBlob(svgString, format, baseName, options);
+  triggerDownload(blob, filename);
+  return { blob, filename, mimeType };
 }
