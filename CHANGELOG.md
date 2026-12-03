@@ -3,6 +3,12 @@
 All notable changes to **Codiagram Studio** are documented in this file.
 For legacy upstream `bpmn-js` release history, see [`docs/bpmn-js/CHANGELOG.md`](./docs/bpmn-js/CHANGELOG.md).
 
+## [1.5.1] - 2026-12-03
+
+### Fixed
+
+* **User Story Mapping Auto-Layout**: Snaps all Activities, Steps, Details, Frames, Release slices, and Labels onto the 20px mosaic grid in `StoryMapModeler.autoLayout()`, preserves release bands while repositioning release divider lines without card overlap, resizes frames to wrap their contained cards with title clearance, aligns header/body labels cleanly, and includes labels in content bounds.
+
 ## [1.5.0] - 2026-12-02
 
 ### Added
