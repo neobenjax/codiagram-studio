@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T06:25:18.833Z",
+  "generatedAt": "2026-12-03T06:29:32.781Z",
   "source": "app/all-tools.js",
   "tools": [
     {
@@ -1012,6 +1012,97 @@
         },
         "required": [
           "versionId"
+        ]
+      }
+    },
+    {
+      "name": "gdrive_get_status",
+      "description": "Get Google Drive connection status, signed-in user info, and currently selected target folder.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "gdrive_list_folder",
+      "description": "List subfolders and supported diagram files (.bpmn, .xml, .storymap.json, .flow.json) inside a Google Drive folder.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folderId": {
+            "type": "string",
+            "description": "Google Drive folder ID (defaults to currently selected folder or \"root\")"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true
+      }
+    },
+    {
+      "name": "gdrive_select_folder",
+      "description": "Set the active Google Drive target folder for saving and exporting diagrams.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folderId": {
+            "type": "string",
+            "description": "Google Drive folder ID (e.g. \"root\" or a subfolder ID)"
+          },
+          "folderName": {
+            "type": "string",
+            "description": "Display name of the folder"
+          }
+        },
+        "required": [
+          "folderId"
+        ]
+      }
+    },
+    {
+      "name": "gdrive_save_diagram",
+      "description": "Save or export the currently active diagram into the selected Google Drive folder in editable source format (\"source\") or exported format (\"svg\", \"png\", \"jpg\", \"pdf\").",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "source",
+              "svg",
+              "png",
+              "jpg",
+              "pdf"
+            ],
+            "description": "Output format (default \"source\" saves .bpmn / .storymap.json / .flow.json)"
+          },
+          "filename": {
+            "type": "string",
+            "description": "Optional custom filename (extension added automatically if omitted)"
+          },
+          "folderId": {
+            "type": "string",
+            "description": "Optional Google Drive folder ID (defaults to selected folder)"
+          }
+        }
+      }
+    },
+    {
+      "name": "gdrive_open_file",
+      "description": "Open a diagram file (.bpmn, .xml, .storymap.json, .flow.json) from Google Drive directly onto the canvas by its fileId.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "description": "Google Drive file ID to load"
+          }
+        },
+        "required": [
+          "fileId"
         ]
       }
     }

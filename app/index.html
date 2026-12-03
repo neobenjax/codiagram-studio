@@ -68,6 +68,9 @@
         <a class="btn btn-sm" id="js-download-diagram" href="#" download="diagram.bpmn" title="Download editable diagram file (Ctrl/Cmd+S)">Download</a>
       </li>
       <li>
+        <button type="button" class="btn btn-sm" id="js-btn-drive" title="Connect Google Drive to save, export, or open diagrams">Drive <span class="collab-badge" id="js-drive-badge">Off</span></button>
+      </li>
+      <li>
         <button type="button" class="btn btn-sm" id="js-btn-export" title="Export diagram as PNG, JPG, PDF, or SVG">Export As...</button>
       </li>
       <li class="divider"></li>
@@ -99,6 +102,75 @@
     </ul>
 
     <input type="file" id="js-file-input" accept=".bpmn,.xml,.json,.storymap.json" class="hidden" />
+  </div>
+
+  <!-- Open Source Picker Modal (Local File vs Google Drive) -->
+  <div class="modal-backdrop" id="js-open-source-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Open Diagram</h2>
+        <button type="button" class="btn btn-sm" id="js-open-source-close">&times;</button>
+      </div>
+      <p class="modal-desc">Choose where to load your diagram from:</p>
+      <div class="type-grid">
+        <button type="button" class="type-card" id="js-open-source-local">
+          <div class="type-card-title">Local File</div>
+          <div class="type-card-sub">Open a <code>.bpmn</code>, <code>.xml</code>, <code>.storymap.json</code>, or <code>.flow.json</code> file from your computer.</div>
+        </button>
+        <button type="button" class="type-card" id="js-open-source-drive">
+          <div class="type-card-title">Google Drive</div>
+          <div class="type-card-sub">Browse folders in your Google Drive and load a saved diagram directly onto the canvas.</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Drive Modal (Connect, Browse Folders, Save Diagram, Open File) -->
+  <div class="modal-backdrop" id="js-drive-modal">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <h2 id="js-drive-modal-title">Google Drive</h2>
+        <button type="button" class="btn btn-sm" id="js-drive-close">&times;</button>
+      </div>
+      <p class="modal-desc" id="js-drive-modal-desc">Connect your Google Drive to open diagrams or save/export directly into a chosen folder.</p>
+
+      <div class="drive-auth-box" id="js-drive-auth-box">
+        <label class="collab-label">Google OAuth 2.0 Web Client ID</label>
+        <div class="collab-row">
+          <input type="text" class="input" id="js-drive-client-id" placeholder="1234567890-xxxx.apps.googleusercontent.com" />
+          <button type="button" class="btn btn-primary btn-sm" id="js-drive-connect">Connect</button>
+          <button type="button" class="btn btn-sm hidden" id="js-drive-disconnect">Disconnect</button>
+        </div>
+        <div class="drive-status-line" id="js-drive-status-text">Not connected. Configure a Google Cloud OAuth 2.0 Web Client ID (with this origin authorized) to sign in.</div>
+      </div>
+
+      <div class="drive-browser hidden" id="js-drive-browser">
+        <div class="drive-toolbar">
+          <div class="drive-breadcrumbs" id="js-drive-breadcrumbs"></div>
+          <div class="collab-row">
+            <input type="text" class="input" id="js-drive-new-folder-name" placeholder="New folder name" />
+            <button type="button" class="btn btn-sm" id="js-drive-create-folder">+ Folder</button>
+          </div>
+        </div>
+
+        <div class="drive-selected-bar">
+          <span>Target folder: <strong id="js-drive-target-folder">My Drive</strong></span>
+          <button type="button" class="btn btn-sm" id="js-drive-select-current">Use This Folder</button>
+        </div>
+
+        <ul class="drive-list" id="js-drive-list"></ul>
+
+        <div class="drive-save-bar" id="js-drive-save-bar">
+          <label class="collab-label">Save current diagram to selected folder</label>
+          <div class="collab-row">
+            <input type="text" class="input" id="js-drive-filename" placeholder="diagram.bpmn" />
+            <button type="button" class="btn btn-primary btn-sm" id="js-drive-save-btn">Save to Drive</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="drive-feedback hidden" id="js-drive-feedback"></div>
+    </div>
   </div>
 
   <!-- Diagram Type Picker Modal (Create / Open / Sample) -->
@@ -133,7 +205,18 @@
         <h2>Export Diagram As</h2>
         <button type="button" class="btn btn-sm" id="js-export-close">&times;</button>
       </div>
-      <p class="modal-desc">Select an output format to download the current diagram:</p>
+      <p class="modal-desc">Select destination and output format for the current diagram:</p>
+      <div class="export-dest-row">
+        <label class="collab-toggle">
+          <input type="radio" name="export-dest" value="local" id="js-export-dest-local" checked />
+          <span>Local Computer</span>
+        </label>
+        <label class="collab-toggle">
+          <input type="radio" name="export-dest" value="drive" id="js-export-dest-drive" />
+          <span>Google Drive (<span id="js-export-drive-folder-label">My Drive</span>)</span>
+        </label>
+        <button type="button" class="btn btn-sm" id="js-export-choose-folder">Choose Folder</button>
+      </div>
       <div class="export-grid">
         <button type="button" class="btn btn-primary" data-export-format="png">Export PNG</button>
         <button type="button" class="btn btn-primary" data-export-format="jpg">Export JPG</button>
