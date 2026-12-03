@@ -49,6 +49,8 @@ function generateSessionId() {
 const CURSOR_STORAGE_KEY = 'codiagram_collab_cursors_enabled';
 const CURSOR_THROTTLE_MS = 45;
 const CURSOR_STALE_MS = 15000;
+const PEER_HEARTBEAT_MS = 5000;
+const PEER_STALE_MS = 15000;
 
 function readInitialCursorsEnabled() {
   try {
@@ -70,13 +72,16 @@ export class CollaborationManager {
     this._peerId = uid('peer');
     this._peerName = generateFunnyAnimalName();
     this._hasCustomName = false;
+    this._nameSource = 'animal'; // 'animal' | 'google' | 'custom'
     this._peerColor = pickPeerColor();
     this._sessionId = null;
     this._channel = null;
     this._ws = null;
     this._rtcPeer = null;
     this._rtcConns = new Set();
+    this._connPeerIds = new WeakMap();
     this._rtcRole = null; // 'host' | 'guest' | null
+    this._heartbeatTimer = null;
     this._seenMsgIds = new Set();
     this._peers = new Map();
     this._remoteCursors = new Map();
@@ -86,6 +91,14 @@ export class CollaborationManager {
     this._versions = [];
     this._suppressBroadcast = false;
     this._lastSerialized = null;
+  }
+
+  getPeerId() {
+    return this._peerId;
+  }
+
+  getNameSource() {
+    return this._nameSource;
   }
 
   getSessionId() {
@@ -185,10 +198,30 @@ export class CollaborationManager {
       if (trimmed !== this._peerName) {
         this._peerName = trimmed;
         this._hasCustomName = true;
+        this._nameSource = 'custom';
       }
-      this._broadcast({ type: 'presence', peer: this._selfPeer() });
+      if (this._sessionId) {
+        this._broadcast({ type: 'presence', peer: this._wirePeer() });
+      }
       this._notify();
     }
+  }
+
+  syncGoogleProfileName(displayName) {
+    const trimmed = String(displayName || '').trim();
+    if (!trimmed || this._hasCustomName) {
+      return false;
+    }
+    if (trimmed === this._peerName && this._nameSource === 'google') {
+      return false;
+    }
+    this._peerName = trimmed;
+    this._nameSource = 'google';
+    if (this._sessionId) {
+      this._broadcast({ type: 'presence', peer: this._wirePeer() });
+    }
+    this._notify();
+    return true;
   }
 
   rerollAnimalName() {
@@ -198,15 +231,52 @@ export class CollaborationManager {
     }
     this._peerName = next;
     this._hasCustomName = false;
+    this._nameSource = 'animal';
     if (this._sessionId) {
-      this._broadcast({ type: 'presence', peer: this._selfPeer() });
+      this._broadcast({ type: 'presence', peer: this._wirePeer() });
     }
     this._notify();
     return this._peerName;
   }
 
+  _upsertRemotePeer(peer, now = Date.now()) {
+    if (!peer || !peer.id || peer.id === this._peerId) return false;
+    const prev = this._peers.get(peer.id);
+    const next = {
+      id: peer.id,
+      name: peer.name || prev?.name || 'Collaborator',
+      color: peer.color || prev?.color || '#2563eb',
+      kind: peer.kind || prev?.kind || 'human',
+      isSelf: false,
+      lastSeenAt: now
+    };
+    this._peers.set(peer.id, next);
+    return !prev || prev.name !== next.name || prev.color !== next.color || prev.kind !== next.kind;
+  }
+
+  _pruneStalePeers(now = Date.now()) {
+    let pruned = false;
+    for (const [ id, peer ] of this._peers.entries()) {
+      if (peer.kind === 'agent') continue;
+      if (now - (peer.lastSeenAt || 0) > PEER_STALE_MS) {
+        this._peers.delete(id);
+        this._remoteCursors.delete(id);
+        pruned = true;
+      }
+    }
+    return pruned;
+  }
+
   getPeers() {
-    return [ this._selfPeer(), ...Array.from(this._peers.values()) ];
+    this._pruneStalePeers();
+    const remotes = Array.from(this._peers.values()).map((p) => ({
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      kind: p.kind,
+      isSelf: false
+    }));
+    return [ this._selfPeer(), ...remotes ];
   }
 
   getVersions() {
@@ -232,6 +302,15 @@ export class CollaborationManager {
     };
   }
 
+  _wirePeer() {
+    return {
+      id: this._peerId,
+      name: this._peerName,
+      color: this._peerColor,
+      kind: 'human'
+    };
+  }
+
   startSession(sessionId = null, wsRelayUrl = null) {
     this.leaveSession();
     this._sessionId = (sessionId && sessionId.trim()) || generateSessionId();
@@ -253,14 +332,32 @@ export class CollaborationManager {
       this._connectWsRelay(wsRelayUrl);
     }
 
-    this._broadcast({ type: 'hello', peer: this._selfPeer() });
+    this._broadcast({ type: 'hello', peer: this._wirePeer() });
+
+    if (typeof setInterval !== 'undefined') {
+      this._heartbeatTimer = setInterval(() => {
+        if (!this._sessionId) return;
+        this._broadcast({ type: 'heartbeat', peer: this._wirePeer() });
+        if (this._pruneStalePeers()) {
+          this._notifyCursors();
+          this._notify();
+        }
+      }, PEER_HEARTBEAT_MS);
+    }
+
     this._notify();
     return this._sessionId;
   }
 
   leaveSession() {
-    if (this._channel) {
+    if (this._heartbeatTimer) {
+      clearInterval(this._heartbeatTimer);
+      this._heartbeatTimer = null;
+    }
+    if (this._sessionId) {
       this._broadcast({ type: 'bye', peerId: this._peerId });
+    }
+    if (this._channel) {
       this._channel.close();
       this._channel = null;
     }
@@ -294,12 +391,26 @@ export class CollaborationManager {
 
     const attachConn = (conn, isHost) => {
       this._rtcConns.add(conn);
+      const cleanupConn = () => {
+        this._rtcConns.delete(conn);
+        const closedPeerId = this._connPeerIds.get(conn);
+        if (closedPeerId) {
+          this._connPeerIds.delete(conn);
+          const removedPeer = this._peers.delete(closedPeerId);
+          const removedCursor = this._remoteCursors.delete(closedPeerId);
+          if (isHost) {
+            this._broadcast({ type: 'bye', peerId: closedPeerId });
+          }
+          if (removedCursor) this._notifyCursors();
+          if (removedPeer || removedCursor) this._notify();
+        }
+      };
       conn.on('open', () => {
         if (this._sessionId !== expectedSession) return;
         const helloPacket = {
           msgId: uid('msg'),
           type: 'hello',
-          peer: this._selfPeer(),
+          peer: this._wirePeer(),
           senderId: this._peerId,
           sessionId: this._sessionId
         };
@@ -307,6 +418,9 @@ export class CollaborationManager {
       });
       conn.on('data', (data) => {
         if (this._sessionId !== expectedSession) return;
+        if (data?.senderId && data.senderId !== this._peerId) {
+          this._connPeerIds.set(conn, data.senderId);
+        }
         if (isHost) {
 
           // Relay to all other connected guests in star topology
@@ -318,12 +432,8 @@ export class CollaborationManager {
         }
         this._handleMessage(data);
       });
-      conn.on('close', () => {
-        this._rtcConns.delete(conn);
-      });
-      conn.on('error', () => {
-        this._rtcConns.delete(conn);
-      });
+      conn.on('close', cleanupConn);
+      conn.on('error', cleanupConn);
     };
 
     const startGuest = () => {
@@ -370,7 +480,7 @@ export class CollaborationManager {
       const sep = wsRelayUrl.includes('?') ? '&' : '?';
       this._ws = new WebSocket(`${wsRelayUrl}${sep}session=${encodeURIComponent(this._sessionId)}`);
       this._ws.onopen = () => {
-        this._broadcast({ type: 'hello', peer: this._selfPeer() });
+        this._broadcast({ type: 'hello', peer: this._wirePeer() });
       };
       this._ws.onmessage = (ev) => {
         try {
@@ -418,15 +528,17 @@ export class CollaborationManager {
     }
 
     if (msg.type === 'hello') {
-      if (msg.peer) this._peers.set(msg.peer.id, msg.peer);
+      if (msg.peer) this._upsertRemotePeer(msg.peer);
 
       // Send current diagram + version history (or presence if no diagram yet) to the newly joined peer
       const current = await this._serializeActive();
       this._broadcast({
         type: 'welcome-state',
         targetId: msg.senderId,
-        peer: this._selfPeer(),
-        peers: this.getPeers().filter((p) => !p.isSelf),
+        peer: this._wirePeer(),
+        peers: this.getPeers()
+          .filter((p) => !p.isSelf)
+          .map(({ id, name, color, kind }) => ({ id, name, color, kind })),
         diagramType: current?.diagramType || null,
         payload: current?.payload || null,
         versions: this._versions
@@ -437,7 +549,7 @@ export class CollaborationManager {
 
     if (msg.type === 'presence') {
       if (msg.peer) {
-        this._peers.set(msg.peer.id, msg.peer);
+        this._upsertRemotePeer(msg.peer);
         const existingCursor = this._remoteCursors.get(msg.peer.id);
         if (existingCursor) {
           existingCursor.name = msg.peer.name;
@@ -449,14 +561,27 @@ export class CollaborationManager {
       return;
     }
 
+    if (msg.type === 'heartbeat') {
+      if (msg.peer) {
+        const changed = this._upsertRemotePeer(msg.peer);
+        if (changed) {
+          this._notify();
+        }
+      }
+      return;
+    }
+
     if (msg.type === 'cursor') {
-      if (!this._cursorsEnabled) return;
       const peerId = msg.peerId || msg.senderId;
-      const peerInfo = this._peers.get(peerId);
+      const existingPeer = this._peers.get(peerId);
+      if (existingPeer) {
+        existingPeer.lastSeenAt = Date.now();
+      }
+      if (!this._cursorsEnabled) return;
       this._remoteCursors.set(peerId, {
         peerId,
-        name: msg.name || peerInfo?.name || 'Collaborator',
-        color: msg.color || peerInfo?.color || '#2563eb',
+        name: msg.name || existingPeer?.name || 'Collaborator',
+        color: msg.color || existingPeer?.color || '#2563eb',
         x: msg.x,
         y: msg.y,
         diagramType: msg.diagramType,
@@ -485,12 +610,10 @@ export class CollaborationManager {
 
     if (msg.type === 'welcome-state') {
       if (msg.targetId && msg.targetId !== this._peerId) return;
-      if (msg.peer) this._peers.set(msg.peer.id, msg.peer);
+      if (msg.peer) this._upsertRemotePeer(msg.peer);
       if (Array.isArray(msg.peers)) {
         for (const p of msg.peers) {
-          if (p && p.id && p.id !== this._peerId) {
-            this._peers.set(p.id, p);
-          }
+          this._upsertRemotePeer(p);
         }
       }
       if (Array.isArray(msg.versions) && msg.versions.length > this._versions.length) {
@@ -504,6 +627,9 @@ export class CollaborationManager {
     }
 
     if (msg.type === 'state-sync') {
+      if (msg.senderId && this._peers.has(msg.senderId)) {
+        this._peers.get(msg.senderId).lastSeenAt = Date.now();
+      }
       if (msg.version) {
         this._versions.push(msg.version);
       }
@@ -595,7 +721,12 @@ export class CollaborationManager {
 
   registerAgentPresence(connected) {
     if (connected) {
-      this._peers.set('agent-webmcp', { id: 'agent-webmcp', name: 'AI Agent (WebMCP)', kind: 'agent' });
+      this._peers.set('agent-webmcp', {
+        id: 'agent-webmcp',
+        name: 'AI Agent (WebMCP)',
+        kind: 'agent',
+        isSelf: false
+      });
     } else {
       this._peers.delete('agent-webmcp');
     }

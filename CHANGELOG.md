@@ -3,6 +3,14 @@
 All notable changes to **Codiagram Studio** are documented in this file.
 For legacy upstream `bpmn-js` release history, see [`docs/bpmn-js/CHANGELOG.md`](./docs/bpmn-js/CHANGELOG.md).
 
+## [1.5.2] - 2026-12-03
+
+### Fixed
+
+* **Collaboration Exclusive `(You)` Badge**: Stripped `isSelf` from outbound peer payloads and enforced `isSelf: false` on all remote peers so `(You)` and peer cursor controls are rendered exclusively for the local user vs. remote peers.
+* **Active-Only Collaborators List**: Added periodic presence heartbeats, stale-peer pruning, WebRTC disconnect cleanup (`close`/`error` -> `bye` relay), and `pagehide`/`beforeunload` departure broadcasts so disconnected or closed-tab peers are removed immediately.
+* **Google Profile Name Sync**: Automatically syncs the signed-in Google Drive profile display name into the Collaboration display name (and broadcasts presence to peers) unless the user has explicitly set a custom display name.
+
 ## [1.5.1] - 2026-12-03
 
 ### Fixed
