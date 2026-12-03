@@ -46,12 +46,26 @@ function generateSessionId() {
   return 'sess-' + Math.random().toString(36).slice(2, 8);
 }
 
+const CURSOR_STORAGE_KEY = 'codiagram_collab_cursors_enabled';
+const CURSOR_THROTTLE_MS = 45;
+const CURSOR_STALE_MS = 15000;
+
+function readInitialCursorsEnabled() {
+  try {
+    if (typeof localStorage === 'undefined') return true;
+    const raw = localStorage.getItem(CURSOR_STORAGE_KEY);
+    if (raw === 'false') return false;
+  } catch { /* ignore */ }
+  return true;
+}
+
 export class CollaborationManager {
-  constructor({ getActiveType, serializeActive, applyRemoteState, onStatusChange }) {
+  constructor({ getActiveType, serializeActive, applyRemoteState, onStatusChange, onCursorUpdate }) {
     this._getActiveType = getActiveType;
     this._serializeActive = serializeActive;
     this._applyRemoteState = applyRemoteState;
     this._onStatusChange = onStatusChange || (() => {});
+    this._onCursorUpdate = onCursorUpdate || (() => {});
 
     this._peerId = uid('peer');
     this._peerName = generateFunnyAnimalName();
@@ -65,6 +79,10 @@ export class CollaborationManager {
     this._rtcRole = null; // 'host' | 'guest' | null
     this._seenMsgIds = new Set();
     this._peers = new Map();
+    this._remoteCursors = new Map();
+    this._cursorsEnabled = readInitialCursorsEnabled();
+    this._mutedCursorPeers = new Set();
+    this._lastCursorSentAt = 0;
     this._versions = [];
     this._suppressBroadcast = false;
     this._lastSerialized = null;
@@ -80,6 +98,85 @@ export class CollaborationManager {
 
   getPeerColor() {
     return this._peerColor;
+  }
+
+  isCursorsEnabled() {
+    return this._cursorsEnabled;
+  }
+
+  setCursorsEnabled(enabled) {
+    const next = Boolean(enabled);
+    this._cursorsEnabled = next;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(CURSOR_STORAGE_KEY, String(next));
+      }
+    } catch { /* ignore */ }
+    if (!next && this._sessionId) {
+      this.broadcastCursorLeave();
+    }
+    this._notifyCursors();
+    this._notify();
+    return this._cursorsEnabled;
+  }
+
+  isPeerCursorMuted(peerId) {
+    return this._mutedCursorPeers.has(peerId);
+  }
+
+  setPeerCursorMuted(peerId, muted) {
+    if (!peerId) return false;
+    if (muted) {
+      this._mutedCursorPeers.add(peerId);
+    } else {
+      this._mutedCursorPeers.delete(peerId);
+    }
+    this._notifyCursors();
+    this._notify();
+    return this._mutedCursorPeers.has(peerId);
+  }
+
+  togglePeerCursorMuted(peerId) {
+    return this.setPeerCursorMuted(peerId, !this._mutedCursorPeers.has(peerId));
+  }
+
+  getRemoteCursors() {
+    if (!this._cursorsEnabled) return [];
+    const now = Date.now();
+    const result = [];
+    for (const [ id, cursor ] of this._remoteCursors.entries()) {
+      if (now - cursor.updatedAt > CURSOR_STALE_MS) {
+        this._remoteCursors.delete(id);
+        continue;
+      }
+      if (this._mutedCursorPeers.has(id)) continue;
+      result.push({ ...cursor });
+    }
+    return result;
+  }
+
+  broadcastCursor({ x, y, diagramType }) {
+    if (!this._sessionId || !this._cursorsEnabled) return;
+    const now = Date.now();
+    if (now - this._lastCursorSentAt < CURSOR_THROTTLE_MS) return;
+    this._lastCursorSentAt = now;
+    this._broadcast({
+      type: 'cursor',
+      peerId: this._peerId,
+      name: this._peerName,
+      color: this._peerColor,
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+      diagramType
+    });
+  }
+
+  broadcastCursorLeave() {
+    if (!this._sessionId) return;
+    this._broadcast({
+      type: 'cursor-leave',
+      peerId: this._peerId
+    });
   }
 
   setPeerName(name) {
@@ -181,8 +278,10 @@ export class CollaborationManager {
     }
     this._rtcRole = null;
     this._peers.clear();
+    this._remoteCursors.clear();
     this._seenMsgIds.clear();
     this._sessionId = null;
+    this._notifyCursors();
     this._notify();
   }
 
@@ -337,13 +436,49 @@ export class CollaborationManager {
     }
 
     if (msg.type === 'presence') {
-      if (msg.peer) this._peers.set(msg.peer.id, msg.peer);
+      if (msg.peer) {
+        this._peers.set(msg.peer.id, msg.peer);
+        const existingCursor = this._remoteCursors.get(msg.peer.id);
+        if (existingCursor) {
+          existingCursor.name = msg.peer.name;
+          if (msg.peer.color) existingCursor.color = msg.peer.color;
+          this._notifyCursors();
+        }
+      }
       this._notify();
+      return;
+    }
+
+    if (msg.type === 'cursor') {
+      if (!this._cursorsEnabled) return;
+      const peerId = msg.peerId || msg.senderId;
+      const peerInfo = this._peers.get(peerId);
+      this._remoteCursors.set(peerId, {
+        peerId,
+        name: msg.name || peerInfo?.name || 'Collaborator',
+        color: msg.color || peerInfo?.color || '#2563eb',
+        x: msg.x,
+        y: msg.y,
+        diagramType: msg.diagramType,
+        updatedAt: Date.now()
+      });
+      this._notifyCursors();
+      return;
+    }
+
+    if (msg.type === 'cursor-leave') {
+      const peerId = msg.peerId || msg.senderId;
+      if (this._remoteCursors.delete(peerId)) {
+        this._notifyCursors();
+      }
       return;
     }
 
     if (msg.type === 'bye') {
       this._peers.delete(msg.peerId);
+      if (this._remoteCursors.delete(msg.peerId)) {
+        this._notifyCursors();
+      }
       this._notify();
       return;
     }
@@ -467,13 +602,19 @@ export class CollaborationManager {
     this._notify();
   }
 
+  _notifyCursors() {
+    this._onCursorUpdate(this.getRemoteCursors());
+  }
+
   _notify() {
     this._onStatusChange({
       sessionId: this._sessionId,
       rtcRole: this._rtcRole,
       peers: this.getPeers(),
       versions: this.getVersions(),
-      shareUrl: this.getShareUrl()
+      shareUrl: this.getShareUrl(),
+      cursorsEnabled: this._cursorsEnabled,
+      mutedCursorPeers: Array.from(this._mutedCursorPeers)
     });
   }
 }

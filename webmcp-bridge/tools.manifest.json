@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T06:16:14.696Z",
+  "generatedAt": "2026-12-03T06:19:32.138Z",
   "source": "app/all-tools.js",
   "tools": [
     {
@@ -917,6 +917,27 @@
       },
       "annotations": {
         "readOnlyHint": true
+      }
+    },
+    {
+      "name": "collab_set_cursor_visibility",
+      "description": "Toggle live remote peer cursors globally for the current user or mute/unmute an individual peer cursor to improve performance or reduce distractions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Enable or disable remote peer cursors globally for this user"
+          },
+          "peerId": {
+            "type": "string",
+            "description": "Optional specific peer ID to mute or unmute"
+          },
+          "muted": {
+            "type": "boolean",
+            "description": "When peerId is provided, set whether that peer cursor is muted"
+          }
+        }
       }
     },
     {
