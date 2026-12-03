@@ -26,6 +26,7 @@ export function registerCollabTools(getCollabManager) {
       if (!c) throw new Error('CollaborationManager not initialized');
       const info = {
         sessionId: c.getSessionId(),
+        peerName: c.getPeerName(),
         shareUrl: c.getShareUrl(),
         peers: c.getPeers(),
         versionCount: c.getVersions().length
@@ -33,6 +34,34 @@ export function registerCollabTools(getCollabManager) {
       return {
         content: [ { type: 'text', text: JSON.stringify(info, null, 2) } ],
         structuredContent: info
+      };
+    }
+  });
+
+  reg({
+    name: 'collab_set_peer_name',
+    description: 'Set the display name of the current collaborator or generate a new random funny animal placeholder name when random is true or name is omitted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Custom display name to assign to the current user' },
+        random: { type: 'boolean', description: 'If true (or if name is omitted), generate a random funny animal name' }
+      }
+    },
+    execute: async ({ name, random = false } = {}) => {
+      const c = getCollab();
+      if (!c) throw new Error('CollaborationManager not initialized');
+      if (random || !name || !name.trim()) {
+        const nextName = c.rerollAnimalName();
+        return {
+          content: [ { type: 'text', text: `Assigned random animal name "${nextName}"` } ],
+          structuredContent: { peerName: nextName }
+        };
+      }
+      c.setPeerName(name);
+      return {
+        content: [ { type: 'text', text: `Updated collaborator display name to "${c.getPeerName()}"` } ],
+        structuredContent: { peerName: c.getPeerName() }
       };
     }
   });
@@ -51,8 +80,8 @@ export function registerCollabTools(getCollabManager) {
       if (!c) throw new Error('CollaborationManager not initialized');
       const id = c.startSession(sessionId);
       return {
-        content: [ { type: 'text', text: `Joined collaboration session "${id}" (${c.getShareUrl()})` } ],
-        structuredContent: { sessionId: id, shareUrl: c.getShareUrl() }
+        content: [ { type: 'text', text: `Joined collaboration session "${id}" as "${c.getPeerName()}" (${c.getShareUrl()})` } ],
+        structuredContent: { sessionId: id, peerName: c.getPeerName(), shareUrl: c.getShareUrl() }
       };
     }
   });

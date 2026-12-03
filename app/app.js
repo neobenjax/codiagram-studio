@@ -423,9 +423,15 @@ const collabManager = new CollaborationManager({
     }
 
     collabPeerCount.textContent = String(peers.length);
+    if (document.activeElement !== collabNameInput) {
+      collabNameInput.value = collabManager.getPeerName();
+    }
     collabPeersList.innerHTML = peers.map((p) => `
       <li class="collab-peer">
-        <span>${p.name}${p.isSelf ? ' (You)' : ''}</span>
+        <span class="collab-peer-identity">
+          <span class="collab-peer-dot" style="background:${p.color || '#6366f1'};"></span>
+          <span>${p.name}${p.isSelf ? ' (You)' : ''}</span>
+        </span>
         <span class="peer-tag ${p.kind === 'agent' ? 'agent' : ''}">${p.kind === 'agent' ? 'AI AGENT' : 'HUMAN'}</span>
       </li>
     `).join('');
@@ -486,6 +492,10 @@ collabModal.addEventListener('click', (e) => {
 
 collabNameInput.addEventListener('change', () => {
   collabManager.setPeerName(collabNameInput.value);
+});
+
+document.getElementById('js-collab-reroll-name').addEventListener('click', () => {
+  collabNameInput.value = collabManager.rerollAnimalName();
 });
 
 collabJoinBtn.addEventListener('click', () => {

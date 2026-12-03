@@ -8,6 +8,36 @@
  *  - Full Change Tracking / Version History with one-click Restore
  */
 
+const ANIMAL_ADJECTIVES = [
+  'Cosmic', 'Bouncy', 'Sneaky', 'Jolly', 'Dizzy', 'Sleepy',
+  'Mighty', 'Nifty', 'Witty', 'Zesty', 'Clever', 'Snazzy',
+  'Turbo', 'Fuzzy', 'Chill', 'Sassy', 'Quirky', 'Dapper',
+  'Groovy', 'Perky', 'Fluffy', 'Speedy', 'Curious', 'Nimble'
+];
+
+const ANIMAL_NAMES = [
+  'Capybara', 'Platypus', 'Axolotl', 'Narwhal', 'Quokka', 'Chameleon',
+  'Wombat', 'Pangolin', 'Otter', 'Alpaca', 'Flamingo', 'Hedgehog',
+  'Penguin', 'Raccoon', 'Sloth', 'Manatee', 'Meerkat', 'Toucan',
+  'Koala', 'Fennec', 'Badger', 'Dolphin', 'Puffin', 'Lemur'
+];
+
+const PEER_COLORS = [
+  '#2563eb', '#dc2626', '#059669', '#d97706',
+  '#7c3aed', '#db2777', '#0891b2', '#65a30d',
+  '#ea580c', '#4f46e5', '#0d9488', '#be185d'
+];
+
+export function generateFunnyAnimalName() {
+  const adj = ANIMAL_ADJECTIVES[Math.floor(Math.random() * ANIMAL_ADJECTIVES.length)];
+  const animal = ANIMAL_NAMES[Math.floor(Math.random() * ANIMAL_NAMES.length)];
+  return `${adj} ${animal}`;
+}
+
+export function pickPeerColor() {
+  return PEER_COLORS[Math.floor(Math.random() * PEER_COLORS.length)];
+}
+
 function uid(prefix = 'v') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -24,7 +54,9 @@ export class CollaborationManager {
     this._onStatusChange = onStatusChange || (() => {});
 
     this._peerId = uid('peer');
-    this._peerName = 'User-' + this._peerId.slice(-4).toUpperCase();
+    this._peerName = generateFunnyAnimalName();
+    this._hasCustomName = false;
+    this._peerColor = pickPeerColor();
     this._sessionId = null;
     this._channel = null;
     this._ws = null;
@@ -46,12 +78,34 @@ export class CollaborationManager {
     return this._peerName;
   }
 
+  getPeerColor() {
+    return this._peerColor;
+  }
+
   setPeerName(name) {
     if (name && name.trim()) {
-      this._peerName = name.trim();
+      const trimmed = name.trim();
+      if (trimmed !== this._peerName) {
+        this._peerName = trimmed;
+        this._hasCustomName = true;
+      }
       this._broadcast({ type: 'presence', peer: this._selfPeer() });
       this._notify();
     }
+  }
+
+  rerollAnimalName() {
+    let next = generateFunnyAnimalName();
+    if (next === this._peerName) {
+      next = generateFunnyAnimalName();
+    }
+    this._peerName = next;
+    this._hasCustomName = false;
+    if (this._sessionId) {
+      this._broadcast({ type: 'presence', peer: this._selfPeer() });
+    }
+    this._notify();
+    return this._peerName;
   }
 
   getPeers() {
@@ -75,6 +129,7 @@ export class CollaborationManager {
     return {
       id: this._peerId,
       name: this._peerName,
+      color: this._peerColor,
       kind: 'human',
       isSelf: true
     };

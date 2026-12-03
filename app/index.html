@@ -164,7 +164,10 @@
       <p class="modal-desc">Share a Session ID so teammates and a connected WebMCP AI Agent can co-edit in real time.</p>
       <div class="collab-form">
         <label class="collab-label">Your Name</label>
-        <input type="text" class="input" id="js-collab-name" placeholder="Your display name" />
+        <div class="collab-row">
+          <input type="text" class="input" id="js-collab-name" placeholder="Your display name" />
+          <button type="button" class="btn btn-sm" id="js-collab-reroll-name" title="Generate a new random animal name">Random</button>
+        </div>
         <label class="collab-label">Session ID</label>
         <div class="collab-row">
           <input type="text" class="input" id="js-collab-session" placeholder="e.g. sess-team1 (blank to auto-generate)" />
