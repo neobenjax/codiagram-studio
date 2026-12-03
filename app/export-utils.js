@@ -123,7 +123,21 @@ function buildPdfFromJpeg(jpegBytes, imgWidth, imgHeight) {
   return new Blob(chunks, { type: 'application/pdf' });
 }
 
-export async function renderDiagramBlob(svgString, format, baseName = 'diagram', { transparentPng = false } = {}) {
+export async function generateExportPreviewDataUrl(svgString, format = 'png', { transparentPng = true } = {}) {
+  const fmt = String(format || 'png').toLowerCase();
+  const { width, height } = parseSvgDimensions(svgString);
+  if (fmt === 'svg') {
+    const encoded = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString);
+    return { dataUrl: encoded, width, height, format: 'svg' };
+  }
+  const { canvas } = await svgToCanvas(svgString, 1.5, { transparent: fmt === 'png' && transparentPng });
+  if (fmt === 'png') {
+    return { dataUrl: canvas.toDataURL('image/png'), width, height, format: 'png' };
+  }
+  return { dataUrl: canvas.toDataURL('image/jpeg', 0.92), width, height, format: fmt };
+}
+
+export async function renderDiagramBlob(svgString, format, baseName = 'diagram', { transparentPng = true } = {}) {
   const fmt = String(format || '').toLowerCase();
   if (fmt === 'svg') {
     return {

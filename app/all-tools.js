@@ -3,6 +3,7 @@ import { registerCoreDiagramTools, registerStoryMapTools } from './story-map-too
 import { registerFlowDiagramTools } from './flow-diagram-tools.js';
 import { registerCollabTools } from './collab-tools.js';
 import { registerGoogleDriveTools } from './gdrive-tools.js';
+import { registerExportTools } from './export-tools.js';
 
 export function registerAllTools({
   bpmnModeler = {},
@@ -10,6 +11,7 @@ export function registerAllTools({
   getFlowModeler = () => ({}),
   getCollabManager = () => ({}),
   getDriveController = () => ({}),
+  getExportController = () => ({}),
   controller = {},
   onBpmnReady,
   onStoryMapReady,
@@ -29,4 +31,5 @@ export function registerAllTools({
   });
   registerCollabTools(getCollabManager);
   registerGoogleDriveTools(getDriveController);
+  registerExportTools(getExportController);
 }

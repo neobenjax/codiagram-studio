@@ -2,7 +2,8 @@ import { mountWebMcpBridge } from './webmcp-bridge/browser/index.js';
 import { onToolExecuted } from './webmcp-bridge/browser/webmcp-polyfill.js';
 import { registerAllTools } from './all-tools.js';
 import { SAMPLE_DIAGRAM_XML } from './sample-diagram.js';
-import { exportDiagramAs, renderDiagramBlob } from './export-utils.js';
+import { exportDiagramAs, renderDiagramBlob, generateExportPreviewDataUrl } from './export-utils.js';
+import { EXPORT_THEMES, EXPORT_LAYOUTS, enhanceSvgForExport, getDefaultExportTitle } from './export-themes.js';
 import { CollaborationManager } from './collaboration.js';
 import { GoogleDriveManager } from './google-drive.js';
 
@@ -371,54 +372,219 @@ function openDiagramContent(content, filename = '', forcedType = null) {
   return openBpmnDiagram(content);
 }
 
-// Export As Modal (supports Local Computer or Google Drive folder)
+// Export Preview & Presentation Studio Modal
 const exportDestDrive = document.getElementById('js-export-dest-drive');
 const exportDriveFolderLabel = document.getElementById('js-export-drive-folder-label');
+const exportPreviewBadge = document.getElementById('js-export-preview-badge');
+const exportPreviewDims = document.getElementById('js-export-preview-dims');
+const exportPreviewStage = document.getElementById('js-export-preview-stage');
+const exportPreviewImg = document.getElementById('js-export-preview-img');
+const exportFormatPills = document.getElementById('js-export-format-pills');
+const exportFilenameInput = document.getElementById('js-export-filename');
+const exportEnhanceToggle = document.getElementById('js-export-enhance-toggle');
+const exportEnhanceOptions = document.getElementById('js-export-enhance-options');
+const exportThemeGrid = document.getElementById('js-export-theme-grid');
+const exportLayoutSelect = document.getElementById('js-export-layout-select');
+const exportHeaderToggle = document.getElementById('js-export-header-toggle');
+const exportTitleInput = document.getElementById('js-export-title-input');
+const exportFixLabelsToggle = document.getElementById('js-export-fix-labels-toggle');
 
-document.getElementById('js-btn-export').addEventListener('click', () => {
-  exportDriveFolderLabel.textContent = driveManager.getSelectedFolder().name;
-  exportModal.classList.add('open');
+const exportState = {
+  format: 'png',
+  enhance: false,
+  themeId: EXPORT_THEMES[0].id,
+  layoutId: EXPORT_LAYOUTS[0].id,
+  includeHeader: true,
+  fixLabels: true,
+  rawSvg: ''
+};
+
+// Populate Theme Sample Cards & Layout Dropdown
+exportThemeGrid.innerHTML = EXPORT_THEMES.map((t) => `
+  <button type="button" class="export-theme-card ${t.id === exportState.themeId ? 'active' : ''}" data-theme-id="${t.id}" title="${t.description}">
+    <div class="export-theme-swatches">
+      ${t.swatches.map((hex) => `<span style="background:${hex};"></span>`).join('')}
+    </div>
+    <span>${t.name}</span>
+  </button>
+`).join('');
+
+exportLayoutSelect.innerHTML = EXPORT_LAYOUTS.map((l) =>
+  `<option value="${l.id}">${l.name}</option>`
+).join('');
+
+function getFormatBadgeText(fmt) {
+  if (fmt === 'png') return 'PNG · Transparent Background';
+  if (fmt === 'jpg') return 'JPEG · White Background';
+  if (fmt === 'svg') return 'SVG · Scalable Vector';
+  if (fmt === 'pdf') return 'PDF · Print Document';
+  return fmt.toUpperCase();
+}
+
+function getDefaultExportBaseName() {
+  if (activeType === 'story-map') return 'user-story-map';
+  if (activeType === 'flow-diagram') return 'flow-diagram';
+  return 'bpmn-diagram';
+}
+
+function buildExportSvgFromRaw(rawSvg, opts = {}) {
+  return enhanceSvgForExport(rawSvg, {
+    format: opts.format || exportState.format,
+    diagramType: activeType,
+    enhance: typeof opts.enhance === 'boolean' ? opts.enhance : exportState.enhance,
+    themeId: opts.themeId || exportState.themeId,
+    layoutId: opts.layoutId || exportState.layoutId,
+    includeHeader: typeof opts.includeHeader === 'boolean' ? opts.includeHeader : exportState.includeHeader,
+    title: opts.title !== undefined ? opts.title : exportTitleInput.value,
+    fixLabels: typeof opts.fixLabels === 'boolean' ? opts.fixLabels : exportState.fixLabels
+  });
+}
+
+let previewSeq = 0;
+async function updateExportPreview() {
+  if (!exportState.rawSvg) return;
+  const seq = ++previewSeq;
+  const fmt = exportState.format;
+  exportPreviewBadge.textContent = getFormatBadgeText(fmt) + (exportState.enhance ? ' · Enhanced' : ' · As-Is');
+  exportPreviewStage.classList.toggle('checkerboard', fmt === 'png');
+
+  try {
+    const processedSvg = buildExportSvgFromRaw(exportState.rawSvg);
+    const { dataUrl, width, height } = await generateExportPreviewDataUrl(processedSvg, fmt, {
+      transparentPng: fmt === 'png'
+    });
+    if (seq !== previewSeq) return;
+    exportPreviewImg.src = dataUrl;
+    exportPreviewDims.textContent = `${width} × ${height} px`;
+  } catch (err) {
+    console.error('Failed to render export preview:', err);
+  }
+}
+
+async function openExportPreviewModal() {
+  if (!container.classList.contains('with-diagram')) return;
+  try {
+    const { svg } = await getActiveModeler().saveSVG();
+    exportState.rawSvg = svg;
+    exportDriveFolderLabel.textContent = driveManager.getSelectedFolder().name;
+    exportFilenameInput.value = getDefaultExportBaseName();
+    exportTitleInput.value = getDefaultExportTitle(activeType);
+    exportModal.classList.add('open');
+    await updateExportPreview();
+  } catch (err) {
+    console.error('Failed to prepare export preview:', err);
+    alert('Failed to prepare export preview: ' + (err?.message || err));
+  }
+}
+
+async function executeDiagramExport(opts = {}) {
+  const format = String(opts.format || exportState.format || 'png').toLowerCase();
+  const destination = opts.destination || (exportDestDrive.checked ? 'drive' : 'local');
+  const baseName = (opts.filename && opts.filename.trim().replace(/\.(svg|png|jpe?g|pdf)$/i, '')) ||
+    exportFilenameInput.value.trim().replace(/\.(svg|png|jpe?g|pdf)$/i, '') ||
+    getDefaultExportBaseName();
+
+  const rawSvg = opts.rawSvg || (await getActiveModeler().saveSVG()).svg;
+  const processedSvg = buildExportSvgFromRaw(rawSvg, {
+    format,
+    enhance: typeof opts.enhance === 'boolean' ? opts.enhance : exportState.enhance,
+    themeId: opts.themeId || exportState.themeId,
+    layoutId: opts.layoutId || exportState.layoutId,
+    includeHeader: typeof opts.includeHeader === 'boolean' ? opts.includeHeader : exportState.includeHeader,
+    title: opts.title !== undefined ? opts.title : exportTitleInput.value,
+    fixLabels: typeof opts.fixLabels === 'boolean' ? opts.fixLabels : exportState.fixLabels
+  });
+
+  if (destination === 'drive') {
+    if (!driveManager.isConnected()) {
+      openDriveModal('manage');
+      showDriveFeedback('Connect Google Drive first to export into your Drive folder.', true);
+      throw new Error('Google Drive is not connected.');
+    }
+    const { blob, filename, mimeType } = await renderDiagramBlob(processedSvg, format, baseName, {
+      transparentPng: format === 'png'
+    });
+    const uploaded = await driveManager.uploadFile({ blob, filename, mimeType });
+    return {
+      destination: 'drive',
+      format,
+      filename: uploaded.name,
+      fileId: uploaded.id,
+      folderId: uploaded.folderId
+    };
+  }
+
+  const { filename } = await exportDiagramAs(processedSvg, format, baseName, {
+    transparentPng: format === 'png'
+  });
+  return { destination: 'local', format, filename };
+}
+
+document.getElementById('js-btn-export').addEventListener('click', openExportPreviewModal);
+document.getElementById('js-export-close').addEventListener('click', () => exportModal.classList.remove('open'));
+document.getElementById('js-export-cancel').addEventListener('click', () => exportModal.classList.remove('open'));
+exportModal.addEventListener('click', (e) => {
+  if (e.target === exportModal) exportModal.classList.remove('open');
 });
-document.getElementById('js-export-close').addEventListener('click', () => {
-  exportModal.classList.remove('open');
+
+exportFormatPills.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-export-format]');
+  if (!btn) return;
+  exportState.format = btn.dataset.exportFormat;
+  exportFormatPills.querySelectorAll('[data-export-format]').forEach((b) => {
+    b.classList.toggle('active', b === btn);
+  });
+  updateExportPreview();
 });
+
+exportEnhanceToggle.addEventListener('change', () => {
+  exportState.enhance = exportEnhanceToggle.checked;
+  exportEnhanceOptions.classList.toggle('hidden', !exportState.enhance);
+  updateExportPreview();
+});
+
+exportThemeGrid.addEventListener('click', (e) => {
+  const card = e.target.closest('[data-theme-id]');
+  if (!card) return;
+  exportState.themeId = card.dataset.themeId;
+  exportThemeGrid.querySelectorAll('.export-theme-card').forEach((c) => {
+    c.classList.toggle('active', c === card);
+  });
+  updateExportPreview();
+});
+
+exportLayoutSelect.addEventListener('change', () => {
+  exportState.layoutId = exportLayoutSelect.value;
+  updateExportPreview();
+});
+
+exportHeaderToggle.addEventListener('change', () => {
+  exportState.includeHeader = exportHeaderToggle.checked;
+  updateExportPreview();
+});
+
+exportTitleInput.addEventListener('input', debounce(() => updateExportPreview(), 150));
+
+exportFixLabelsToggle.addEventListener('change', () => {
+  exportState.fixLabels = exportFixLabelsToggle.checked;
+  updateExportPreview();
+});
+
 document.getElementById('js-export-choose-folder').addEventListener('click', () => {
   exportDestDrive.checked = true;
   openDriveModal('pick-folder');
 });
-exportModal.addEventListener('click', async (e) => {
-  if (e.target === exportModal) {
-    exportModal.classList.remove('open');
-    return;
-  }
-  const btn = e.target.closest('[data-export-format]');
-  if (!btn) return;
-  const format = btn.dataset.exportFormat;
-  const toDrive = exportDestDrive.checked;
-  exportModal.classList.remove('open');
+
+document.getElementById('js-export-confirm').addEventListener('click', async () => {
   try {
-    const { svg } = await getActiveModeler().saveSVG();
-    const baseName = activeType === 'story-map'
-      ? 'user-story-map'
-      : activeType === 'flow-diagram'
-        ? 'flow-diagram'
-        : 'bpmn-diagram';
-    if (toDrive) {
-      if (!driveManager.isConnected()) {
-        openDriveModal('manage');
-        showDriveFeedback('Connect Google Drive first to export into your Drive folder.', true);
-        return;
-      }
-      const { blob, filename, mimeType } = await renderDiagramBlob(svg, format, baseName);
-      const uploaded = await driveManager.uploadFile({ blob, filename, mimeType });
+    const res = await executeDiagramExport({ rawSvg: exportState.rawSvg });
+    exportModal.classList.remove('open');
+    if (res.destination === 'drive') {
       openDriveModal('manage');
-      showDriveFeedback(`Exported "${uploaded.name}" to Google Drive folder "${driveManager.getSelectedFolder().name}".`);
-    } else {
-      await exportDiagramAs(svg, format, baseName);
+      showDriveFeedback(`Exported "${res.filename}" to Google Drive folder "${driveManager.getSelectedFolder().name}".`);
     }
   } catch (err) {
     console.error('Export failed:', err);
-    alert('Export failed: ' + (err?.message || err));
   }
 });
 
@@ -1144,12 +1310,17 @@ const driveController = {
   }
 };
 
+const exportController = {
+  exportDiagram: (opts) => executeDiagramExport(opts)
+};
+
 registerAllTools({
   bpmnModeler,
   getStoryMapModeler: () => storyMapModeler,
   getFlowModeler: () => flowModeler,
   getCollabManager: () => collabManager,
   getDriveController: () => driveController,
+  getExportController: () => exportController,
   controller: diagramController,
   onBpmnReady: () => {
     setActiveType('bpmn');
