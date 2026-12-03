@@ -118,5 +118,94 @@ export function registerGoogleDriveTools(getDriveController) {
     }
   });
 
+  reg({
+    name: 'diagram_get_title',
+    description: 'Get the current diagram title (without extension), full filename with extension, and active diagram type.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+    execute: async () => {
+      const ctrl = getCtrl();
+      if (!ctrl?.getTitle) throw new Error('Google Drive controller not initialized');
+      const info = ctrl.getTitle();
+      return {
+        content: [ { type: 'text', text: JSON.stringify(info, null, 2) } ],
+        structuredContent: info
+      };
+    }
+  });
+
+  reg({
+    name: 'diagram_set_title',
+    description: 'Set the diagram title (extension-free; the appropriate .bpmn / .storymap.json / .flow.json extension is managed automatically).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'New diagram title without extension (e.g. "order-fulfillment")' }
+      },
+      required: [ 'title' ]
+    },
+    execute: async ({ title }) => {
+      const ctrl = getCtrl();
+      if (!ctrl?.setTitle) throw new Error('Google Drive controller not initialized');
+      const info = ctrl.setTitle(title);
+      return {
+        content: [ { type: 'text', text: `Updated diagram title to "${info.title}" (${info.fullFilename})` } ],
+        structuredContent: info
+      };
+    }
+  });
+
+  reg({
+    name: 'gdrive_sync_now',
+    description: 'Immediately save/sync the active diagram to Google Drive using its current title bar filename (updates the existing Drive file in place if already synced).',
+    inputSchema: { type: 'object', properties: {} },
+    execute: async () => {
+      const ctrl = getCtrl();
+      if (!ctrl?.syncNow) throw new Error('Google Drive controller not initialized');
+      const res = await ctrl.syncNow();
+      return {
+        content: [ { type: 'text', text: `Synced "${res.name}" to Google Drive (fileId: ${res.id}, updated: ${res.updated})` } ],
+        structuredContent: res
+      };
+    }
+  });
+
+  reg({
+    name: 'gdrive_get_sync_status',
+    description: 'Get the current Google Drive cloud sync state (disconnected, synced, dirty, saving, error), dirty flag, auto-save enabled flag, last saved timestamp, and any sync error.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+    execute: async () => {
+      const ctrl = getCtrl();
+      if (!ctrl?.getSyncStatus) throw new Error('Google Drive controller not initialized');
+      const status = ctrl.getSyncStatus();
+      return {
+        content: [ { type: 'text', text: JSON.stringify(status, null, 2) } ],
+        structuredContent: status
+      };
+    }
+  });
+
+  reg({
+    name: 'gdrive_set_autosave',
+    description: 'Enable or disable the 60-second automatic Google Drive sync for modified diagrams.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        enabled: { type: 'boolean', description: 'true to enable 60s auto-save, false to pause auto-save' }
+      },
+      required: [ 'enabled' ]
+    },
+    execute: async ({ enabled }) => {
+      const ctrl = getCtrl();
+      if (!ctrl?.setAutoSave) throw new Error('Google Drive controller not initialized');
+      const status = ctrl.setAutoSave(Boolean(enabled));
+      return {
+        content: [ { type: 'text', text: `Google Drive auto-save is now ${status.autoSaveEnabled ? 'enabled' : 'disabled'}.` } ],
+        structuredContent: status
+      };
+    }
+  });
+
   return registered;
 }

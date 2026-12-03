@@ -55,6 +55,22 @@
     <!-- Miro-style Live Remote Cursors Overlay -->
     <div class="remote-cursors-layer" id="js-remote-cursors" aria-hidden="true"></div>
 
+    <!-- Top Title Bar (visible when a diagram is active) -->
+    <div class="title-bar" id="js-title-bar" role="region" aria-label="Diagram file title and cloud sync status">
+      <div class="title-input-wrap">
+        <input type="text" class="title-input" id="js-diagram-title" value="diagram" aria-label="Diagram filename without extension" spellcheck="false" />
+        <span class="title-ext-badge" id="js-diagram-ext">.bpmn</span>
+      </div>
+      <button type="button" class="cloud-sync-btn is-disconnected" id="js-cloud-sync-btn" title="Not connected to Google Drive — click to connect">
+        <svg class="cloud-sync-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
+          <polyline points="16 16 12 12 8 16"></polyline>
+          <line x1="12" y1="12" x2="12" y2="21"></line>
+        </svg>
+        <span class="cloud-sync-label" id="js-cloud-sync-label">Local only</span>
+      </button>
+    </div>
+
     <!-- Bottom-Left Toolbar -->
     <ul class="buttons">
       <li>
@@ -65,10 +81,13 @@
       </li>
       <li class="divider"></li>
       <li>
-        <a class="btn btn-sm" id="js-download-diagram" href="#" download="diagram.bpmn" title="Download editable diagram file (Ctrl/Cmd+S)">Download</a>
+        <a class="btn btn-sm" id="js-download-diagram" href="#" download="diagram.bpmn" title="Download editable diagram file (Ctrl/Cmd+Shift+S)">Download</a>
       </li>
       <li>
-        <button type="button" class="btn btn-sm" id="js-btn-drive" title="Connect Google Drive to save, export, or open diagrams">Drive <span class="collab-badge" id="js-drive-badge">Off</span></button>
+        <button type="button" class="btn btn-sm" id="js-btn-save-drive" title="Save / sync diagram to Google Drive (Ctrl/Cmd+S)" disabled>Save to Drive</button>
+      </li>
+      <li>
+        <button type="button" class="btn btn-sm" id="js-btn-drive" title="Connect Google Drive to browse folders or open diagrams">Drive <span class="collab-badge" id="js-drive-badge">Off</span></button>
       </li>
       <li>
         <button type="button" class="btn btn-sm" id="js-btn-export" title="Export diagram as PNG, JPG, PDF, or SVG">Export As...</button>
@@ -185,14 +204,6 @@
         </div>
 
         <ul class="drive-list" id="js-drive-list" role="list"></ul>
-
-        <div class="drive-save-bar" id="js-drive-save-bar">
-          <label class="collab-label" for="js-drive-filename">Save current diagram to target folder</label>
-          <div class="collab-row">
-            <input type="text" class="input" id="js-drive-filename" placeholder="diagram.bpmn" />
-            <button type="button" class="btn btn-primary btn-sm" id="js-drive-save-btn">Save to Drive</button>
-          </div>
-        </div>
       </div>
 
       <div class="drive-feedback hidden" id="js-drive-feedback" role="status" aria-live="polite"></div>
@@ -319,8 +330,9 @@
       </div>
       <table>
         <tbody>
-          <tr><td>Open diagram from local file system</td><td>Ctrl / ⌘ + O</td></tr>
-          <tr><td>Download editable diagram file</td><td>Ctrl / ⌘ + S</td></tr>
+          <tr><td>Open diagram from local file or Google Drive</td><td>Ctrl / ⌘ + O</td></tr>
+          <tr><td>Save / sync diagram to Google Drive</td><td>Ctrl / ⌘ + S</td></tr>
+          <tr><td>Download editable diagram file</td><td>Ctrl / ⌘ + ⇧ + S</td></tr>
           <tr><td>Undo</td><td>Ctrl / ⌘ + Z</td></tr>
           <tr><td>Redo</td><td>Ctrl / ⌘ + ⇧ + Z</td></tr>
           <tr><td>Direct Editing</td><td>E / Double-click</td></tr>

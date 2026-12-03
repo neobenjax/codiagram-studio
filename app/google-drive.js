@@ -308,24 +308,28 @@ export class GoogleDriveManager {
     };
   }
 
-  async uploadFile({ blob, filename, mimeType = 'application/octet-stream', folderId = null }) {
+  async uploadFile({ blob, filename, mimeType = 'application/octet-stream', folderId = null, fileId = null }) {
     const targetFolderId = folderId || this._selectedFolder.id || 'root';
     const safeName = String(filename || 'diagram.bpmn').trim();
     if (this._mockAdapter?.uploadFile) {
-      return this._mockAdapter.uploadFile({ blob, filename: safeName, mimeType, folderId: targetFolderId });
+      return this._mockAdapter.uploadFile({ blob, filename: safeName, mimeType, folderId: targetFolderId, fileId });
     }
     if (!this.isConnected()) {
       throw new Error('Not connected to Google Drive. Please connect first.');
     }
 
-    // Check if file with same name already exists in target folder to update in place
-    const q = `name = '${safeName.replace(/'/g, "\\'")}' and '${targetFolderId.replace(/'/g, "\\'")}' in parents and trashed = false`;
-    const existingResp = await this._driveFetch(
-      `${DRIVE_API_BASE}/files?${new URLSearchParams({ q, fields: 'files(id,name)', pageSize: '1' }).toString()}`
-    );
-    const existingFile = existingResp?.files?.[0] || null;
+    let existingId = fileId || null;
+    if (!existingId) {
 
-    const metadata = existingFile
+      // Check if file with same name already exists in target folder to update in place
+      const q = `name = '${safeName.replace(/'/g, "\\'")}' and '${targetFolderId.replace(/'/g, "\\'")}' in parents and trashed = false`;
+      const existingResp = await this._driveFetch(
+        `${DRIVE_API_BASE}/files?${new URLSearchParams({ q, fields: 'files(id,name)', pageSize: '1' }).toString()}`
+      );
+      existingId = existingResp?.files?.[0]?.id || null;
+    }
+
+    const metadata = existingId
       ? { name: safeName, mimeType }
       : { name: safeName, mimeType, parents: [ targetFolderId ] };
 
@@ -333,12 +337,12 @@ export class GoogleDriveManager {
     form.append('metadata', new Blob([ JSON.stringify(metadata) ], { type: 'application/json' }));
     form.append('file', blob, safeName);
 
-    const endpoint = existingFile
-      ? `${DRIVE_UPLOAD_BASE}/files/${encodeURIComponent(existingFile.id)}?uploadType=multipart&fields=id,name,webViewLink`
+    const endpoint = existingId
+      ? `${DRIVE_UPLOAD_BASE}/files/${encodeURIComponent(existingId)}?uploadType=multipart&fields=id,name,webViewLink`
       : `${DRIVE_UPLOAD_BASE}/files?uploadType=multipart&fields=id,name,webViewLink`;
 
     const resp = await fetch(endpoint, {
-      method: existingFile ? 'PATCH' : 'POST',
+      method: existingId ? 'PATCH' : 'POST',
       headers: { Authorization: `Bearer ${this._accessToken}` },
       body: form
     });
@@ -352,7 +356,7 @@ export class GoogleDriveManager {
       name: uploaded.name,
       webViewLink: uploaded.webViewLink || null,
       folderId: targetFolderId,
-      updated: Boolean(existingFile)
+      updated: Boolean(existingId)
     };
   }
 
