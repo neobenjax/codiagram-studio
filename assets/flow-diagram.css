@@ -67,12 +67,46 @@
   position: absolute;
   z-index: 18;
   display: flex;
-  gap: 4px;
-  padding: 4px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
-  border-radius: 7px;
+  border-radius: 8px;
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+}
+
+.fd-pad-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fd-color-swatches {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: 5px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.fd-context-pad .fd-color-swatch {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1.5px solid #94a3b8;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.fd-context-pad .fd-color-swatch:hover {
+  transform: scale(1.15);
+}
+
+.fd-context-pad .fd-color-swatch.active {
+  outline: 2px solid #0f172a;
+  outline-offset: 1px;
 }
 
 .fd-context-pad.hidden {

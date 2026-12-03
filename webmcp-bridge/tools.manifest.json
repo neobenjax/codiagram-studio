@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T21:11:54.470Z",
+  "generatedAt": "2026-12-03T21:19:09.184Z",
   "source": "app/all-tools.js",
   "tools": [
     {
@@ -846,11 +846,14 @@
           "color": {
             "type": "string",
             "enum": [
+              "white",
               "blue",
               "emerald",
               "amber",
               "purple",
               "rose",
+              "peach",
+              "teal",
               "slate"
             ]
           }
@@ -910,11 +913,14 @@
           "color": {
             "type": "string",
             "enum": [
+              "white",
               "blue",
               "emerald",
               "amber",
               "purple",
               "rose",
+              "peach",
+              "teal",
               "slate"
             ]
           },
@@ -947,7 +953,7 @@
     },
     {
       "name": "flow_auto_layout",
-      "description": "Auto-arrange the Flow Diagram into clean topological layers.",
+      "description": "Align all Flow Diagram nodes cleanly to the 20px mosaic grid (snapping coordinates/dimensions, aligning nearly-collinear rows/columns, and resolving overlaps) while strictly preserving the user-defined placement and orientation.",
       "inputSchema": {
         "type": "object",
         "properties": {}

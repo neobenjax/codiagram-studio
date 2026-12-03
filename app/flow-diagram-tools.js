@@ -71,7 +71,7 @@ export function registerFlowDiagramTools(getFlowModeler, options = {}) {
         label: { type: 'string' },
         x: { type: 'number' },
         y: { type: 'number' },
-        color: { type: 'string', enum: [ 'blue', 'emerald', 'amber', 'purple', 'rose', 'slate' ] }
+        color: { type: 'string', enum: [ 'white', 'blue', 'emerald', 'amber', 'purple', 'rose', 'peach', 'teal', 'slate' ] }
       },
       required: [ 'type', 'label' ]
     },
@@ -116,7 +116,7 @@ export function registerFlowDiagramTools(getFlowModeler, options = {}) {
         id: { type: 'string' },
         label: { type: 'string' },
         type: { type: 'string', enum: [ 'terminator', 'process', 'decision', 'io', 'subprocess', 'database', 'document' ] },
-        color: { type: 'string', enum: [ 'blue', 'emerald', 'amber', 'purple', 'rose', 'slate' ] },
+        color: { type: 'string', enum: [ 'white', 'blue', 'emerald', 'amber', 'purple', 'rose', 'peach', 'teal', 'slate' ] },
         x: { type: 'number' },
         y: { type: 'number' }
       },
@@ -154,13 +154,13 @@ export function registerFlowDiagramTools(getFlowModeler, options = {}) {
 
   reg({
     name: 'flow_auto_layout',
-    description: 'Auto-arrange the Flow Diagram into clean topological layers.',
+    description: 'Align all Flow Diagram nodes cleanly to the 20px mosaic grid (snapping coordinates/dimensions, aligning nearly-collinear rows/columns, and resolving overlaps) while strictly preserving the user-defined placement and orientation.',
     inputSchema: { type: 'object', properties: {} },
     execute: async () => {
       const m = await ensureActive();
       m.autoLayout();
       return {
-        content: [ { type: 'text', text: 'Auto-laid out Flow Diagram' } ],
+        content: [ { type: 'text', text: 'Aligned Flow Diagram to the 20px mosaic grid while preserving placement and orientation' } ],
         structuredContent: m.getState()
       };
     }
